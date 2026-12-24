@@ -770,11 +770,15 @@ function closingCards(i: number, text: string) {
         (messages.slice(0, i).findLast((m) => m.role === "user")?.timestamp ||
           0),
   );
-  let result = changed.length
+  const changedPaths = new Set([
+    ...changed.map((c) => c.path),
+    ...(current().gitChanges || []).map((c) => c.path),
+  ]);
+  let result = changedPaths.size
     ? row(
         btn(
           "panel",
-          "查看改动 · " + new Set(changed.map((c) => c.path)).size + " 个文件",
+          "查看改动 · " + changedPaths.size + " 个文件",
           "file-diff",
           "changes",
           "outline",
@@ -1163,6 +1167,7 @@ function events() {
     "tasks",
     "approval",
     "queued",
+    "jobs",
     "warning",
     "delta",
     "tool",
@@ -1175,6 +1180,10 @@ function events() {
         const data = JSON.parse((e as MessageEvent).data);
         if (["sessions", "refresh", "tasks", "approval"].includes(ev)) {
           sync();
+          return;
+        }
+        if (ev === "jobs") {
+          if (tab === "jobs" && space === data.space) await renderJobs();
           return;
         }
         if (ev === "warning") {
@@ -1896,6 +1905,43 @@ async function terminal(op = "", id = "", extra: Record<string, string> = {}) {
   });
   resize.observe($("#screen"));
 }
+let jobsVersion = 0;
+async function renderJobs(): Promise<void> {
+  const version = ++jobsVersion;
+  const jobs: {
+    id: string;
+    command: string;
+    code: number | null;
+    output: string;
+  }[] = await api("jobs", { space });
+  if (jobsVersion !== version || tab !== "jobs" || !$("#jobRows")) return;
+  const root = $("#jobRows");
+  for (const row of root.querySelectorAll("details"))
+    if (!jobs.some((j) => row.id === "job-" + j.id)) row.remove();
+  if (!jobs.length) return void html(root, empty("没有后台任务"));
+  root.querySelector(".zero")?.remove();
+  for (const j of jobs.reverse()) {
+    let node = document.getElementById("job-" + j.id) as HTMLDetailsElement;
+    if (!node) {
+      node = document.createElement("details");
+      node.id = "job-" + j.id;
+      node.open = true;
+      html(
+        node,
+        "<summary></summary><pre></pre>" + btn("kill", "停止", "square", j.id),
+      );
+      root.prepend(node);
+      draw();
+    }
+    node.querySelector("summary").textContent =
+      mask(j.command) + " · " + (j.code === null ? "运行中" : "退出 " + j.code);
+    const pre = node.querySelector("pre");
+    const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+    pre.textContent = mask(j.output);
+    if (atEnd) pre.scrollTop = pre.scrollHeight;
+    node.querySelector("button").hidden = j.code !== null;
+  }
+}
 async function panel(name: string) {
   if (
     editFile &&
@@ -1949,6 +1995,28 @@ async function panel(name: string) {
         btn("git", "历史", "", "log"),
       ) +
         '<div id="git"></div>' +
+        (current().gitChanges?.length
+          ? '<h3>最近一次执行期间的 Git 变化</h3><p class="sub">包括其他进程同时改动的文件。这里仅展示路径状态。</p>' +
+            current()
+              .gitChanges.map((c) =>
+                row(
+                  '<span class="sub">' +
+                    {
+                      added: "新增",
+                      modified: "修改",
+                      deleted: "删除",
+                      clean: "已恢复干净",
+                    }[c.status] +
+                    "</span>",
+                  c.status === "deleted"
+                    ? '<span class="clip">' + esc(c.path) + "</span>"
+                    : btn("openFile", c.path, "file", c.path),
+                ),
+              )
+              .join("") +
+            "<hr>"
+          : "") +
+        "<h3>工具写入记录</h3>" +
         ([...changes]
           .reverse()
           .map(
@@ -1968,32 +2036,14 @@ async function panel(name: string) {
     );
   }
   if (tab === "jobs") {
-    const jobs: {
-      id: string;
-      command: string;
-      code: number;
-      output: string;
-    }[] = await api("jobs", { space });
     html(
       "#tools",
       row(
         btn("job", "运行命令", "play"),
         btn("panel", "刷新", "refresh-cw", "jobs"),
-      ) +
-        jobs
-          .map(
-            (j) =>
-              "<details open><summary>" +
-              esc(j.command) +
-              " · " +
-              (j.code === null ? "运行中" : "退出 " + j.code) +
-              "</summary>" +
-              textBlock(j.output) +
-              (j.code === null ? btn("kill", "停止", "square", j.id) : "") +
-              "</details>",
-          )
-          .join(""),
+      ) + '<div id="jobRows"></div>',
     );
+    await renderJobs();
   }
   if (tab === "outline")
     html(
@@ -3255,7 +3305,7 @@ async function action(
   if (act === "job")
     return ask(
       "运行后台命令",
-      "以服务进程权限执行，最长 10 分钟",
+      "以服务进程权限执行，最长 " + (state.settings.timeout || 600) + " 秒",
       "",
       async (command) => {
         await api("job", { space, command });

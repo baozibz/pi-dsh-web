@@ -14,7 +14,7 @@ const shell = win
     "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
   : "/bin/bash";
 const init = win ? ["-NoLogo", "-NoProfile"] : [];
-function env() {
+export function env() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k]) =>
       /^(path|systemroot|windir|temp|tmp|userprofile|home|lang|term|comspec|pathext|appdata|localappdata|username|user|programfiles|programdata|programfiles\(x86\)|psmodulepath|systemdrive|os|homedrive|homepath)$/i.test(
@@ -207,6 +207,16 @@ export async function git(cwd: string, action: string) {
   ).stdout;
 }
 export class Jobs {
+  notify: (space: string) => void = () => {};
+  private pending = new Set<string>();
+  private changed(space: string) {
+    if (this.pending.has(space)) return;
+    this.pending.add(space);
+    setTimeout(() => {
+      this.pending.delete(space);
+      this.notify(space);
+    }, 120).unref();
+  }
   timeout = 600;
   outputLimit = 64000;
   items = new Map();
@@ -266,13 +276,12 @@ export class Jobs {
       code: null,
     };
     this.items.set(id, job);
+    this.changed(space);
     for (const stream of [child.stdout, child.stderr])
-      stream
-        .setEncoding("utf8")
-        .on(
-          "data",
-          (s) => (job.output = (job.output + s).slice(-this.outputLimit)),
-        );
+      stream.setEncoding("utf8").on("data", (s) => {
+        job.output = (job.output + s).slice(-this.outputLimit);
+        this.changed(space);
+      });
     const stop = () => this.stop(id, space);
     const timer = setTimeout(stop, this.timeout * 1000);
     signal?.addEventListener("abort", stop, { once: true });
@@ -283,6 +292,7 @@ export class Jobs {
         signal?.removeEventListener("abort", stop);
         job.code = code ?? -1;
         delete job.child;
+        this.changed(space);
         resolve({ code: job.code, output: job.output });
         if (this.items.size > 100)
           for (const [k, v] of this.items)

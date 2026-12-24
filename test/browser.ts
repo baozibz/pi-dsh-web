@@ -122,6 +122,19 @@ try {
   await second.click('[data-act="takeTerminal"]');
   await click("takeTerminal");
   await second.close();
+  await p.click('#tabs [data-id="jobs"]');
+  await click("job");
+  await p.fill("[name=value]", "echo PI_JOB_STREAM");
+  await p.click("dialog button.primary");
+  await p.waitForFunction(
+    () =>
+      document
+        .querySelector("#jobRows pre")
+        ?.textContent.includes("PI_JOB_STREAM") &&
+      document
+        .querySelector("#jobRows summary")
+        ?.textContent.includes("退出 0"),
+  );
   await click("drawer", "#tabs");
   const expected = readFileSync(join(server.root, "note.txt"), "utf8");
   await p.fill(

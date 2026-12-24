@@ -35,6 +35,7 @@ export interface BoardItem {
   status: "pending" | "active" | "done";
 }
 export interface Session extends Options {
+  gitChanges?: import("../server/worktree.ts").Delta[];
   board?: BoardItem[];
   team?: boolean;
   goalPaused?: boolean;

@@ -15,6 +15,8 @@
     "presmoke": "npm run build",
     "smoke": "node test/browser.ts",
     "real": "node test/real.ts",
+    "preverify-write": "npm run build",
+    "verify-write": "node test/real-write.ts",
     "format": "prettier --write server shared web/app.ts web/preview.ts web/index.html web/styles.css test"
   },
   "dependencies": {

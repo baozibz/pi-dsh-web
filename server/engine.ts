@@ -32,6 +32,11 @@ import {
   change,
   applyChange,
 } from "./store.ts";
+import {
+  snapshot as workspaceSnapshot,
+  compare,
+  type Snapshot,
+} from "./worktree.ts";
 import { Jobs, Mcp } from "./process.ts";
 import { teamRoot, writeItem } from "./team.ts";
 
@@ -117,6 +122,7 @@ export class Engine {
     this.jobs.timeout = settings?.timeout ?? 600;
     this.jobs.outputLimit = settings?.outputLimit ?? 64000;
     this.emit = emit;
+    this.jobs.notify = (space) => emit("jobs", { space });
     for (const s of store.all("sessions"))
       if (s.status === "running") this.update(s.id, { status: "interrupted" });
     for (const task of store.all("tasks"))
@@ -930,10 +936,20 @@ export class Engine {
       requestId: input.requestId,
       title: s.title === "新会话" ? text.split("\n")[0].slice(0, 40) : s.title,
     });
+    let before: Snapshot | undefined;
+    let cwd: string;
     let steps = 0,
       usage = s.usage || 0;
     try {
       const root = this.db.folder(s.space);
+      cwd = root;
+      if (
+        !s.parent &&
+        s.profile !== "chat" &&
+        s.mode !== "plan" &&
+        s.permission !== "read"
+      )
+        before = await workspaceSnapshot(root);
       const prefs: Partial<Settings> =
         this.db.get("settings", "global", true) || {};
       const plugins = this.db
@@ -1049,8 +1065,12 @@ export class Engine {
     } catch (e) {
       run.error = e.message;
     } finally {
+      const gitChanges = before
+        ? compare(before, await workspaceSnapshot(cwd))
+        : [];
       this.active.delete(id);
       this.update(id, {
+        gitChanges,
         status: run.cancel ? "aborted" : run.error ? "error" : "done",
         usage,
         steps,

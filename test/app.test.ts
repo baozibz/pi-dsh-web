@@ -1,4 +1,5 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
@@ -251,6 +252,28 @@ for (const ok of [false, true])
       assert.equal(existsSync(path), false);
     }
   });
+test("per-run Git status includes concurrent edits and skips unchanged dirty files and private paths", async (t) => {
+  const { api, id, root, wait } = await setup(t);
+  execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  writeFileSync(join(root, "same.txt"), "original");
+  await api("prompt", { id, text: "change" });
+  let request;
+  for (let i = 0; i < 100 && !request; i++) {
+    request = (await api("state")).approvals[0];
+    await delay(40);
+  }
+  assert.ok(request);
+  writeFileSync(join(root, "note.txt"), "external change");
+  writeFileSync(join(root, ".env"), "fixture");
+  await api("answer", { id: request.id, ok: true });
+  const h = await wait(id);
+  assert.deepEqual(h.session.gitChanges, [
+    { path: "note.txt", status: "modified" },
+    { path: "sample.txt", status: "added" },
+  ]);
+  await api("prompt", { id, text: "next" });
+  assert.deepEqual((await wait(id)).session.gitChanges, []);
+});
 test("read-only planning, idempotent prompt, session fork, search and compact", async (t) => {
   const { api, id, wait, calls } = await setup(t);
   await api("update", { id, mode: "plan" });
