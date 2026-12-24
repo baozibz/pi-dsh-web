@@ -1,0 +1,448 @@
+import { createServer } from "node:http";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync, mkdirSync, existsSync, statSync } from "node:fs";
+import { resolve, join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  Store,
+  check,
+  required,
+  uuid,
+  change,
+  applyChange,
+  read,
+  list,
+  secure,
+  manage,
+  find,
+  textOf,
+} from "./store.mjs";
+import { Engine, nextTime } from "./engine.mjs";
+import { seedModels, validateModel, complete } from "./models.mjs";
+import { terminal, git } from "./process.mjs";
+
+const base = fileURLToPath(new URL("../", import.meta.url));
+const db = new Store(
+  resolve(process.env.PI_DATA || ".data"),
+  resolve(process.env.PI_WORKSPACE || ".workspace"),
+);
+seedModels(db);
+const clients = new Set();
+function emit(event, data) {
+  const line = "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
+  for (const res of clients) res.write(line);
+}
+const engine = new Engine(db, emit);
+const host = process.env.PI_HOST || "127.0.0.1";
+const token = process.env.PI_TOKEN || randomBytes(24).toString("hex");
+check(
+  token.length >= 16 && (host === "127.0.0.1" || !!process.env.PI_TOKEN),
+  "非本机监听要求显式设置至少 16 字符的 PI_TOKEN",
+);
+const sessionKey = randomBytes(32).toString("hex");
+function equal(a, b) {
+  return (
+    typeof a === "string" &&
+    Buffer.byteLength(a) === Buffer.byteLength(b) &&
+    timingSafeEqual(Buffer.from(a), Buffer.from(b))
+  );
+}
+function verify(req) {
+  return (
+    (!req.headers.origin ||
+      new URL(req.headers.origin).host === req.headers.host) &&
+    (equal(req.headers.authorization, "Bearer " + token) ||
+      req.headers.cookie?.split(/;\s*/).includes("pi_web=" + sessionKey))
+  );
+}
+const vendor = {
+  "icons.js": "lucide/dist/umd/lucide.min.js",
+  "marked.js": "marked/lib/marked.umd.js",
+  "purify.js": "dompurify/dist/purify.min.js",
+  "xterm.js": "@xterm/xterm/lib/xterm.js",
+  "fit.js": "@xterm/addon-fit/lib/addon-fit.js",
+  "xterm.css": "@xterm/xterm/css/xterm.css",
+};
+function staticFile(path, res) {
+  const name = path === "/" ? "index.html" : path.slice(1);
+  check(/^[\w-]+\.(html|js|css|svg)$/.test(name), "404");
+  const data = readFileSync(
+    Object.hasOwn(vendor, name)
+      ? join(base, "node_modules", vendor[name])
+      : join(base, "web", name),
+  );
+  res.setHeader(
+    "Content-Type",
+    {
+      ".html": "text/html",
+      ".css": "text/css",
+      ".js": "text/javascript",
+      ".svg": "image/svg+xml",
+    }[extname(name)] + "; charset=utf-8",
+  );
+  res.end(data);
+}
+const getSession = (id) => db.get("sessions", id);
+function snapshot() {
+  return {
+    spaces: db.all("spaces"),
+    sessions: db
+      .all("sessions")
+      .sort(
+        (a, b) => Number(!!b.pin) - Number(!!a.pin) || b.updated - a.updated,
+      ),
+    models: db.all("models").map(({ key, ...m }) => ({ ...m, secured: !!key })),
+    plugins: db.all("plugins"),
+    tasks: db.all("tasks"),
+    settings: db.get("settings", "global", true) || {},
+    platform: process.platform,
+    approvals: [...engine.pending.values()].map(({ finish, ...item }) => item),
+  };
+}
+const askIdle = (id) => check(!engine.active.has(id), "会话运行中");
+async function api(op, a) {
+  const { id, space, path } = a;
+  const root = () => db.folder(space);
+  switch (op) {
+    case "state":
+      return snapshot();
+    case "history": {
+      const s = getSession(id),
+        active = engine.active.get(id);
+      return {
+        session: s,
+        messages: db.history(id),
+        live: { text: active?.text || "", thinking: active?.thinking || "" },
+        changes: db
+          .all("changes")
+          .filter((c) => c.sid === id)
+          .map(({ before, after, ...rest }) => rest),
+      };
+    }
+    case "search":
+      return db.search(required(a.q, 500));
+    case "new":
+      return engine.create(a);
+    case "update": {
+      const attrs = {};
+      for (const key of [
+        "title",
+        "pin",
+        "archived",
+        "goal",
+        "preset",
+        "model",
+        "permission",
+        "mode",
+        "thinking",
+        "todos",
+      ])
+        if (Object.hasOwn(a, key)) attrs[key] = a[key];
+      if ("title" in attrs) attrs.title = required(attrs.title, 120);
+      if ("model" in attrs) db.get("models", attrs.model);
+      if ("mode" in attrs)
+        check(["plan", "normal"].includes(attrs.mode), "模式无效");
+      if ("permission" in attrs)
+        check(["ask", "workspace"].includes(attrs.permission), "权限无效");
+      if (
+        ["model", "permission", "mode", "thinking", "preset"].some(
+          (k) => k in attrs,
+        )
+      )
+        askIdle(id);
+      return engine.update(id, attrs);
+    }
+    case "remove":
+      askIdle(id);
+      db.replace(id, []);
+      for (const edit of db.all("changes"))
+        if (edit.sid === id) db.del("changes", edit.id);
+      db.del("sessions", id);
+      emit("sessions", { id });
+      return;
+    case "fork": {
+      const s = getSession(id);
+      const copy = engine.create({
+        ...s,
+        title: "分支 · " + s.title,
+        parent: undefined,
+      });
+      db.replace(copy.id, db.history(id).slice(0, a.until));
+      return copy;
+    }
+    case "truncate": {
+      askIdle(id);
+      const msgs = db.history(id);
+      check(msgs[a.index]?.role === "user", "只能从用户消息回退");
+      db.replace(id, msgs.slice(0, a.index));
+      return engine.update(id, {
+        cut: 0,
+        summary: "",
+        error: "",
+        status: "idle",
+      });
+    }
+    case "compact":
+      return engine.compact(id);
+    case "prompt": {
+      getSession(id);
+      required(a.text);
+      check(
+        !a.images ||
+          (Array.isArray(a.images) &&
+            a.images.length <= 6 &&
+            a.images.every(
+              (i) =>
+                i.type === "image" &&
+                /^image\/(png|jpeg|webp|gif)$/.test(i.mimeType) &&
+                typeof i.data === "string",
+            )),
+        "附件格式不支持",
+      );
+      if (engine.active.has(id)) return engine.run(id, a);
+      engine.run(id, a).catch((e) => emit("warning", { message: e.message }));
+      return { accepted: true };
+    }
+    case "stop":
+      return engine.abort(id);
+    case "answer": {
+      const request = engine.pending.get(id);
+      check(request, "请求已结束");
+      request.finish(a.ok === true, a.answer);
+      return;
+    }
+    case "undo": {
+      const c = db.get("changes", id);
+      askIdle(c.sid);
+      check(!c.undone, "已经撤销");
+      applyChange(db.folder(getSession(c.sid).space), {
+        path: c.path,
+        before: c.after,
+        after: c.before,
+      });
+      db.put("changes", { ...c, undone: true });
+      return;
+    }
+    case "space": {
+      const dir = secure(db.root, required(a.path, 800));
+      if (!existsSync(dir) && a.create) mkdirSync(dir, { recursive: true });
+      check(statSync(dir).isDirectory(), "请选择目录");
+      const name = required(a.name, 100);
+      const result = db.put("spaces", {
+        id: id ? db.get("spaces", id).id : uuid(),
+        path: id ? db.get("spaces", id).path : a.path,
+        name,
+      });
+      emit("refresh", {});
+      return result;
+    }
+    case "unspace": {
+      check(
+        id !== "default" &&
+          ![...db.all("sessions"), ...db.all("tasks")].some(
+            (s) => s.space === id,
+          ),
+        "请先清理关联会话、任务。默认工作区不可移除",
+      );
+      db.del("spaces", id);
+      emit("refresh", {});
+      return;
+    }
+    case "files":
+      return list(root(), path);
+    case "find":
+      return find(root(), a.pattern || "**/*", a.q);
+    case "read":
+      return { text: read(root(), path) };
+    case "image":
+      return { data: read(root(), path, true).toString("base64") };
+    case "save": {
+      const c = change(root(), path, a.text);
+      check(c.before === a.original, "文件内容已变化，请刷新");
+      applyChange(root(), c);
+      return;
+    }
+    case "file":
+      return manage(root(), a.action, path, a.to);
+    case "git":
+      return { output: await git(root(), a.action) };
+    case "jobs":
+      return engine.jobs.list(space);
+    case "kill":
+      return engine.jobs.stop(id, space);
+    case "job":
+      return { id: engine.jobs.start(root(), space, a.command).id };
+    case "task":
+      return engine.saveTask(a);
+    case "taskAction": {
+      const t = db.get("tasks", id);
+      check(!t.running, "执行中");
+      if (a.action === "run") {
+        engine
+          .runTask(id, true)
+          .catch((e) => emit("warning", { message: e.message }));
+        return;
+      }
+      if (a.action === "remove") db.del("tasks", id);
+      else {
+        t.state = t.state === "on" ? "paused" : "on";
+        if (t.state === "on") t.next = nextTime(t);
+        db.put("tasks", t);
+      }
+      emit("tasks", {});
+      return;
+    }
+    case "plugin": {
+      const name = required(a.name, 50);
+      const p = { id: id || uuid(), name, type: a.type, enabled: !!a.enabled };
+      if (p.type === "mcp") {
+        check(
+          /^[a-zA-Z0-9_-]+$/.test(name) &&
+            Array.isArray(a.args) &&
+            a.args.every((x) => typeof x === "string"),
+          "MCP 名称或参数无效",
+        );
+        p.command = required(a.command, 1024);
+        p.args = a.args;
+      } else {
+        check(["prompt", "skill", "preset"].includes(a.type), "未知插件");
+        p.content = required(a.content, 30000);
+      }
+      engine.mcp.reset(p.id);
+      db.put("plugins", p);
+      emit("refresh", {});
+      return p;
+    }
+    case "pluginAction": {
+      const p = db.get("plugins", id);
+      engine.mcp.reset(id);
+      if (a.action === "remove") db.del("plugins", id);
+      else if (a.action === "probe")
+        return (await (await engine.mcp.connect(p, root())).ready).map(
+          (t) => t.name,
+        );
+      else db.put("plugins", { ...p, enabled: !p.enabled });
+      emit("refresh", {});
+      return;
+    }
+    case "model": {
+      const model = validateModel(a, db.get("models", a.id, true));
+      db.put("models", model);
+      emit("refresh", {});
+      return;
+    }
+    case "unmodel": {
+      check(
+        db.all("models").length > 1 &&
+          ![...db.all("sessions"), ...db.all("tasks")].some(
+            (t) => t.model === id,
+          ),
+        "唯一模型或仍在使用",
+      );
+      db.del("models", id);
+      emit("refresh", {});
+      return;
+    }
+    case "probe":
+      return {
+        text: await complete(
+          db.get("models", id),
+          "Answer briefly",
+          "请只回复 Pi OK",
+          AbortSignal.timeout(120000),
+        ),
+      };
+    case "settings": {
+      const steps = Number(a.steps);
+      check(
+        Number.isInteger(steps) && steps > 0 && steps <= 100,
+        "步骤范围 1-100",
+      );
+      db.put("settings", {
+        id: "global",
+        system: String(a.system || "").slice(0, 12000),
+        steps,
+      });
+      emit("refresh", {});
+      return;
+    }
+    default:
+      throw Error("未知接口");
+  }
+}
+const server = createServer(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  );
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  try {
+    const path = new URL(req.url, "http://localhost").pathname;
+    if (path === "/healthz") return res.end('{"ok":true}');
+    if (!path.startsWith("/api/")) return staticFile(path, res);
+    if (path !== "/api/login" && !verify(req)) {
+      res.statusCode = 401;
+      return res.end('{"error":"请使用启动令牌登录"}');
+    }
+    if (path === "/api/events") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "X-Accel-Buffering": "no",
+      });
+      res.write(": connected\n\n");
+      clients.add(res);
+      res.on("close", () => clients.delete(res));
+      return;
+    }
+    check(
+      req.method === "POST" &&
+        req.headers["content-type"]?.startsWith("application/json"),
+      "需要 JSON POST",
+    );
+    const data = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      check(size <= 16 * 1024 * 1024, "请求超过 16 MB");
+      data.push(chunk);
+    }
+    const body = JSON.parse(Buffer.concat(data).toString() || "{}");
+    if (path === "/api/login") {
+      check(equal(body.token, token), "令牌错误");
+      res.setHeader(
+        "Set-Cookie",
+        "pi_web=" + sessionKey + "; HttpOnly; SameSite=Strict; Path=/",
+      );
+      return res.end("{}");
+    }
+    if (path === "/api/logout") {
+      res.setHeader(
+        "Set-Cookie",
+        "pi_web=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+      );
+      return res.end("{}");
+    }
+    const result = await api(path.slice(5), body);
+    res.end(JSON.stringify(result ?? {}));
+  } catch (e) {
+    res.statusCode = 400;
+    res.end(JSON.stringify({ error: e.message }));
+  }
+});
+terminal(server, verify, db);
+setInterval(() => engine.tick(), 2000).unref();
+setInterval(() => {
+  for (const c of clients) c.write(": keepalive\n\n");
+}, 15000).unref();
+server.listen(Number(process.env.PORT ?? 8787), host, () => {
+  console.log(
+    "Pi Web http://" +
+      host +
+      ":" +
+      server.address().port +
+      "/" +
+      (process.env.PI_TOKEN ? "" : "#token=" + token),
+  );
+});

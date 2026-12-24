@@ -1,0 +1,24 @@
+services:
+  pi-web:
+    build: .
+    image: pi-dsh-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-8787}:8787"
+    environment:
+      PI_TOKEN: ${PI_TOKEN:?Set PI_TOKEN to a random string of at least 16 characters}
+      PI_BASE_URL: ${PI_BASE_URL:-http://host.docker.internal:11434/v1}
+      PI_MODELS: ${PI_MODELS:-qwen2.5:7b}
+      PI_API_KEY: ${PI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - pi-data:/data
+      - pi-workspace:/workspace
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  pi-data:
+  pi-workspace:

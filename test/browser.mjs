@@ -1,0 +1,102 @@
+import { chromium } from "playwright-core";
+import { launch } from "./harness.mjs";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+const server = await launch({
+  PI_MODELS: process.env.TEST_MODEL || "qwen3:8b",
+});
+let browser;
+try {
+  mkdirSync("test-results", { recursive: true });
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || "msedge",
+  });
+  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  p.setDefaultTimeout(6000);
+  const errors = [];
+  p.on("pageerror", (e) => {
+    console.log("pageerror", e.message);
+    errors.push(e.message);
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 200));
+  });
+  await p.goto(server.url + "/#token=" + server.token);
+  await p.waitForTimeout(750);
+  const shot = async (name) =>
+    p.screenshot({ path: "test-results/" + name + ".png" });
+  const click = (act, parent = "") =>
+    p
+      .locator(parent + ' [data-act="' + act + '"]:visible')
+      .first()
+      .click();
+  await shot("home");
+  console.log((await p.locator("body").innerText()).slice(0, 240));
+  await click("plugins");
+  await click("pluginFilter", "#page");
+  await shot("plugins");
+  await click("tasks");
+  await shot("tasks");
+  await click("createTask");
+  await p.fill("[name=name]", "日常检查");
+  await p.fill("[name=prompt]", "总结工作区");
+  await p.click("dialog button.primary");
+  await click("toggleTask");
+  await click("new", "#side");
+  await click("drawer", "#bar");
+  await click("openFile");
+  assert.match(await p.inputValue("#editor"), /^PI-/);
+  await shot("files");
+  await p.click('[data-id="terminal"]');
+  await p.waitForSelector(".xterm");
+  await p.waitForTimeout(1700);
+  await p.keyboard.type("echo PI_TERM_OK");
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(900);
+  await shot("terminal");
+  await click("drawer", "#tabs");
+  const expected = readFileSync(join(server.root, "note.txt"), "utf8");
+  await p.fill(
+    "#prompt",
+    "使用 read 工具读取 note.txt。文件里有一个随机编号，收到工具返回值后直接原样输出这个编号。",
+  );
+  await p.click("#send");
+  await p.waitForFunction(
+    () =>
+      document.querySelector(".assistant .markdown")?.innerText.length > 0 ||
+      document.querySelector("#run .danger"),
+    null,
+    { timeout: 180000 },
+  );
+  await p.waitForTimeout(500);
+  await shot("chat");
+  console.log((await p.locator("#thread").innerText()).slice(-420));
+  assert.ok(
+    (await p.locator(".assistant .markdown").last().innerText()).includes(
+      expected,
+    ),
+  );
+  await p.reload();
+  await p.locator(".assistant .markdown").last().waitFor();
+  assert.ok(
+    (await p.locator(".assistant .markdown").last().innerText()).includes(
+      expected,
+    ),
+  );
+  await click("trace");
+  await shot("trace");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.reload();
+  await p.locator(".assistant .markdown").last().waitFor();
+  await shot("mobile");
+  assert.equal(
+    await p.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  assert.deepEqual(errors, []);
+  console.log("Browser + actual Pi tool + reload OK");
+} finally {
+  await browser?.close();
+  await server.close();
+}

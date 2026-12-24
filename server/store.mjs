@@ -1,0 +1,247 @@
+import { DatabaseSync } from "node:sqlite";
+import {
+  mkdirSync,
+  realpathSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  statSync,
+  lstatSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { resolve, join, relative, isAbsolute, sep, dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { createTwoFilesPatch } from "diff";
+import { minimatch } from "minimatch";
+
+export const uuid = randomUUID;
+export function check(condition, reason) {
+  if (!condition) throw Error(reason);
+}
+export function required(str, max = 100000) {
+  check(
+    typeof str === "string" && str.trim() && str.length <= max,
+    "字段为空或超长",
+  );
+  return str.trim();
+}
+export const textOf = (msg) =>
+  typeof msg.content === "string"
+    ? msg.content
+    : (msg.content || [])
+        .filter((c) => c.type === "text")
+        .map((c) => c.text)
+        .join("\n");
+export function inside(root, path) {
+  const rel = relative(root, path);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
+}
+function init(path) {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  return realpathSync(path);
+}
+export class Store {
+  constructor(data, root) {
+    this.root = init(root);
+    this.data = init(data);
+    check(!inside(this.root, this.data), "数据目录不得在工作区内");
+    this.db = new DatabaseSync(join(this.data, "pi.sqlite"));
+    this.db.exec(
+      "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS records(kind TEXT,id TEXT,value TEXT, PRIMARY KEY(kind,id)); CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY, sid TEXT,value TEXT); CREATE INDEX IF NOT EXISTS history ON messages(sid,seq)",
+    );
+    if (!this.all("spaces").length)
+      this.put("spaces", { id: "default", name: "默认工作区", path: "." });
+  }
+  all(kind) {
+    return this.db
+      .prepare("SELECT value FROM records WHERE kind=?")
+      .all(kind)
+      .map((r) => JSON.parse(r.value));
+  }
+  get(kind, id, optional = false) {
+    const row = this.db
+      .prepare("SELECT value FROM records WHERE kind=? AND id=?")
+      .get(kind, id);
+    if (row) return JSON.parse(row.value);
+    check(optional, "记录不存在 " + kind);
+  }
+  put(kind, obj) {
+    this.db
+      .prepare("INSERT OR REPLACE INTO records VALUES(?,?,?)")
+      .run(kind, obj.id, JSON.stringify(obj));
+    return obj;
+  }
+  del(kind, id) {
+    this.db.prepare("DELETE FROM records WHERE kind=? AND id=?").run(kind, id);
+  }
+  append(id, m) {
+    this.db
+      .prepare("INSERT INTO messages(sid,value) VALUES(?,?)")
+      .run(id, JSON.stringify(m));
+  }
+  history(id) {
+    return this.db
+      .prepare("SELECT value FROM messages WHERE sid=? ORDER BY seq")
+      .all(id)
+      .map((r) => JSON.parse(r.value));
+  }
+  replace(id, items) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.prepare("DELETE FROM messages WHERE sid=?").run(id);
+      for (const m of items) this.append(id, m);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+  search(q) {
+    return this.db
+      .prepare(
+        "SELECT DISTINCT sid FROM messages WHERE instr(lower(value),lower(?))>0 LIMIT 300",
+      )
+      .all(q)
+      .map((x) => x.sid);
+  }
+  folder(id) {
+    return secure(this.root, this.get("spaces", id).path);
+  }
+}
+const denied =
+  /^(?:\.git|\.ssh|\.env(?:\..*)?|\.npmrc|\.data|\.aws|\.gnupg|\.credentials.*|.*\.(?:pem|key))$/i;
+export function secure(root, path = ".") {
+  check(
+    typeof path === "string" && !isAbsolute(path) && !/[:\x00]/.test(path),
+    "请使用工作区相对路径",
+  );
+  let dest = root;
+  for (const part of path.split(/[\\/]+/)) {
+    if (!part || part === ".") continue;
+    check(
+      part !== ".." && !denied.test(part) && !/[. ]$/.test(part),
+      "禁止访问此路径",
+    );
+    dest = join(dest, part);
+    let info;
+    try {
+      info = lstatSync(dest);
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+    check(
+      !info?.isSymbolicLink() &&
+        (!info || inside(root, realpathSync(dest))) &&
+        (!info?.isFile() || info.nlink === 1),
+      "禁止链接",
+    );
+  }
+  check(inside(root, dest), "越出工作区");
+  return dest;
+}
+export function list(root, path = ".") {
+  const dir = secure(root, path);
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => !denied.test(e.name) && (e.isDirectory() || e.isFile()))
+    .map((e) => ({
+      name: e.name,
+      path: relative(root, join(dir, e.name)).split(sep).join("/"),
+      dir: e.isDirectory(),
+    }))
+    .sort(
+      (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name),
+    );
+}
+export function read(root, path, binary = false) {
+  const file = secure(root, path),
+    info = statSync(file);
+  check(
+    info.isFile() && info.size <= (binary ? 6 : 2) * 1024 * 1024,
+    "文件过大或非普通文件",
+  );
+  const buf = readFileSync(file);
+  if (binary) return buf;
+  check(!buf.includes(0), "非文本文件");
+  return buf.toString("utf8");
+}
+export function find(root, pattern = "**/*", needle) {
+  const result = [],
+    dirs = ["."];
+  let n = 0;
+  while (dirs.length && n++ < 1000 && result.length < 150) {
+    for (const entry of list(root, dirs.pop())) {
+      if (result.length >= 150) break;
+      if (entry.dir) {
+        if (!["node_modules", "dist", ".cache"].includes(entry.name))
+          dirs.push(entry.path);
+        continue;
+      }
+      if (!minimatch(entry.path, pattern, { matchBase: true, dot: true }))
+        continue;
+      if (!needle) result.push(entry.path);
+      else
+        try {
+          for (const [i, line] of read(root, entry.path)
+            .split("\n")
+            .entries()) {
+            if (result.length >= 150) break;
+            if (line.toLowerCase().includes(needle.toLowerCase()))
+              result.push(
+                entry.path + ":" + (i + 1) + " " + line.slice(0, 280),
+              );
+          }
+        } catch {}
+    }
+  }
+  return result;
+}
+export function change(root, path, after) {
+  const file = secure(root, required(path, 1024)),
+    before = existsSync(file) ? read(root, path) : null;
+  check(
+    typeof after === "string" && Buffer.byteLength(after) <= 2097152,
+    "无效文本或超过 2 MB",
+  );
+  return {
+    path,
+    before,
+    after,
+    patch:
+      createTwoFilesPatch(path, path, before ?? "", after, "", "", {
+        timeout: 500,
+      }) ?? "大文件未生成差异",
+  };
+}
+export function applyChange(root, { path, before, after }) {
+  const file = secure(root, path);
+  check(
+    (existsSync(file) ? read(root, path) : null) === before,
+    "文件已变更，请刷新后重试",
+  );
+  if (after === null) return rmSync(file);
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = file + "." + uuid();
+  writeFileSync(tmp, after, {
+    mode: existsSync(file) ? statSync(file).mode : 0o644,
+    flag: "wx",
+  });
+  renameSync(tmp, file);
+}
+export function manage(root, op, path, to) {
+  const file = secure(root, required(path));
+  check(file !== root, "不能修改工作区根目录");
+  if (op === "mkdir") return mkdirSync(file);
+  if (op === "rename") {
+    const dest = secure(root, required(to));
+    check(!existsSync(dest), "目标已存在");
+    return renameSync(file, dest);
+  }
+  if (op === "delete") {
+    check(statSync(file).isFile(), "仅可删除普通文件");
+    rmSync(file);
+    return;
+  }
+  throw Error("未知操作");
+}

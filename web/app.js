@@ -1,0 +1,2172 @@
+const $ = (selector) => document.querySelector(selector);
+const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const icon = (name) => (name ? '<i data-lucide="' + name + '"></i>' : "");
+const btn = (act, label = "", glyph = "", id = "", cls = "", title = "") =>
+  '<button type="button" data-act="' +
+  act +
+  '" data-id="' +
+  esc(id) +
+  '" class="' +
+  cls +
+  '" title="' +
+  esc(title || label) +
+  '">' +
+  icon(glyph) +
+  (label ? '<span class="clip">' + esc(label) + "</span>" : "") +
+  "</button>";
+const html = (target, body) => {
+  const el = typeof target === "string" ? $(target) : target;
+  el.innerHTML = body;
+  return el;
+};
+const draw = () => lucide.createIcons();
+const promptBox = $("#prompt"),
+  modal = $("#modal"),
+  pop = $("#pop");
+const textOf = (m) =>
+  typeof m.content === "string"
+    ? m.content
+    : (m.content || [])
+        .filter((x) => x.type === "text")
+        .map((x) => x.text)
+        .join("\n");
+const content = (m) => (Array.isArray(m.content) ? m.content : []);
+const time = (t) =>
+  new Date(t).toLocaleString("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const age = (t) => {
+  const n = Math.floor((Date.now() - t) / 60000);
+  return n < 1
+    ? "刚刚"
+    : n < 60
+      ? n + "分钟前"
+      : n < 1440
+        ? Math.floor(n / 60) + "小时前"
+        : time(t).split(" ")[0];
+};
+const md = (text) =>
+  DOMPurify.sanitize(marked.parse(text || "", { breaks: true }), {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: [
+      "style",
+      "img",
+      "form",
+      "button",
+      "input",
+      "textarea",
+      "select",
+      "video",
+      "audio",
+      "iframe",
+      "object",
+      "details",
+      "dialog",
+    ],
+    FORBID_ATTR: ["style", "class", "id", "name"],
+    ALLOW_DATA_ATTR: false,
+  });
+const textBlock = (v) => "<pre>" + esc(v) + "</pre>";
+const empty = (title, glyph = "inbox", action = "") =>
+  '<div class="zero">' + icon(glyph) + esc(title) + action + "</div>";
+const row = (...parts) => '<div class="row wrap">' + parts.join("") + "</div>";
+const grow = '<span class="grow"></span>';
+const field = (title, name, value = "", type = "text", attrs = "") =>
+  "<label>" +
+  esc(title) +
+  (type === "area"
+    ? '<textarea name="' +
+      name +
+      '" rows="5" ' +
+      attrs +
+      ">" +
+      esc(value) +
+      "</textarea>"
+    : type === "check"
+      ? '<input type="checkbox" name="' +
+        name +
+        '" ' +
+        (value ? "checked" : "") +
+        ">"
+      : '<input name="' +
+        name +
+        '" type="' +
+        type +
+        '" value="' +
+        esc(value) +
+        '" ' +
+        attrs +
+        ">") +
+  "</label>";
+const select = (label, name, items, current) =>
+  "<label>" +
+  label +
+  '<select name="' +
+  name +
+  '">' +
+  items
+    .map(
+      (x) =>
+        '<option value="' +
+        esc(x.id) +
+        '" ' +
+        (x.id === current ? "selected" : "") +
+        ">" +
+        esc(x.name || x.id) +
+        "</option>",
+    )
+    .join("") +
+  "</select></label>";
+let timer;
+function toast(message) {
+  clearTimeout(timer);
+  const el = modal.open ? $("#formError") : $("#toast");
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  timer = setTimeout(() => (el.hidden = true), 5200);
+}
+async function api(op, args = {}) {
+  const res = await fetch("/api/" + op, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const data = await res.json();
+  if (res.status === 401) {
+    $("#gate").hidden = false;
+    $("#app").hidden = true;
+    modal.close();
+    source?.close();
+  }
+  if (!res.ok) throw Error(data.error);
+  return data;
+}
+const guard =
+  (fn) =>
+  async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+function dialog(title, body, save, caption = "保存") {
+  modal.close();
+  html(
+    modal,
+    "<header><h3>" +
+      esc(title) +
+      "</h3>" +
+      btn("close", "", "x", "", "", "关闭") +
+      "</header><form>" +
+      body +
+      '<p class="danger" id="formError" hidden></p>' +
+      (save
+        ? "<footer>" +
+          btn("close", "取消") +
+          '<button class="primary">' +
+          esc(caption) +
+          "</button></footer>"
+        : "") +
+      "</form>",
+  );
+  modal.showModal();
+  draw();
+  $("dialog form").onsubmit = guard(async (e) => {
+    e.preventDefault();
+    if (!save) return;
+    const form = e.target,
+      button = form.querySelector("button.primary");
+    button.disabled = true;
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      for (const c of form.querySelectorAll("[type=checkbox]"))
+        data[c.name] = c.checked;
+      await save(data);
+      if (form.isConnected) modal.close();
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+const ask = (title, label, value, fn, type = "text") =>
+  dialog(title, field(label, "value", value, type, "required"), (x) =>
+    fn(x.value),
+  );
+function menu(anchor, items) {
+  html(
+    pop,
+    items.map((a) => (a ? btn(...a) : "<hr>")).join("") ||
+      "<small>暂无内容</small>",
+  );
+  pop.hidden = false;
+  draw();
+  const r = anchor.getBoundingClientRect();
+  pop.style.left =
+    Math.max(5, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top =
+    (r.bottom + pop.offsetHeight < innerHeight - 4
+      ? r.bottom + 4
+      : Math.max(4, r.top - pop.offsetHeight - 4)) + "px";
+}
+function download(file, value) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([value], { type: "text/plain;charset=utf-8" }),
+  );
+  a.download = file;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const narrow = matchMedia("(max-width:760px)");
+let state,
+  source,
+  sid = "",
+  space = "default",
+  view = "chat",
+  messages = [],
+  changes = [],
+  files = [],
+  collapsed = new Set(),
+  draft = {},
+  filter = "current",
+  partial = {},
+  queue = [],
+  trace = false,
+  tab = "",
+  taskFilter = "on",
+  pluginFilter = "all",
+  prefsTab = "models",
+  freshness = 0,
+  query = "",
+  folder = ".",
+  term,
+  socket,
+  fit,
+  resize,
+  sticky = true,
+  editFile = null;
+let refMap = new Map();
+const current = () => state.sessions.find((x) => x.id === sid) || draft;
+const spaceOf = (id) =>
+  state.spaces.find((x) => x.id === id) || state.spaces[0];
+const byId = (kind, id) => state[kind].find((x) => x.id === id);
+const hasRun = () => current().status === "running";
+function resetDraft() {
+  draft = {
+    model:
+      state.models.find((x) => x.id === localStorage.model)?.id ||
+      state.models[0].id,
+    mode: "normal",
+    permission: localStorage.permission || "workspace",
+    thinking: "off",
+    preset: "",
+    todos: [],
+    goal: "",
+  };
+}
+function theme() {
+  document.documentElement.dataset.theme =
+    !localStorage.theme || localStorage.theme === "auto"
+      ? matchMedia("(prefers-color-scheme:dark)").matches
+        ? "dark"
+        : "light"
+      : localStorage.theme;
+}
+async function refresh() {
+  const n = ++freshness;
+  const result = await api("state");
+  if (n !== freshness) return;
+  state = result;
+  if (!draft.model || !byId("models", draft.model)) resetDraft();
+  if (!byId("spaces", space)) space = "default";
+  if (sid && !byId("sessions", sid)) {
+    sid = "";
+    messages = [];
+    changes = [];
+    partial = {};
+  }
+  renderSidebar();
+  selectors();
+  renderApproval();
+  renderRun();
+  if (view !== "chat") renderPage();
+  draw();
+}
+function renderSidebar() {
+  const match = (s) =>
+    filter === "archived"
+      ? s.archived
+      : !s.archived && (filter !== "pin" || s.pin);
+  html(
+    "#sessions",
+    state.spaces
+      .map((w) => {
+        const selected = w.id === space;
+        const sessions = state.sessions.filter(
+          (s) => s.space === w.id && match(s),
+        );
+        return (
+          '<button class="folder" data-act="workspace" data-id="' +
+          w.id +
+          '">' +
+          icon(collapsed.has(w.id) ? "folder" : "folder-open") +
+          '<span class="clip">' +
+          esc(w.name) +
+          "</span>" +
+          grow +
+          '<span class="hover" data-act="workspaceMenu" data-id="' +
+          w.id +
+          '">' +
+          icon("ellipsis") +
+          "</span></button>" +
+          (collapsed.has(w.id)
+            ? ""
+            : (!sid && selected && view === "chat"
+                ? btn("new", "新会话", "", w.id, "item active")
+                : "") +
+              sessions
+                .map(
+                  (s) =>
+                    '<button data-act="session" data-id="' +
+                    s.id +
+                    '" class="item ' +
+                    (view === "chat" && s.id === sid ? "active" : "") +
+                    '">' +
+                    (s.pin
+                      ? icon("pin")
+                      : s.parent
+                        ? icon("corner-down-right")
+                        : "") +
+                    '<span class="clip">' +
+                    esc(s.title) +
+                    "</span>" +
+                    grow +
+                    (s.status === "running"
+                      ? '<i class="blink"></i>'
+                      : '<small class="time">' + age(s.updated) + "</small>") +
+                    '<span class="hover" data-act="sessionMenu" data-id="' +
+                    s.id +
+                    '">' +
+                    icon("ellipsis") +
+                    "</span></button>",
+                )
+                .join(""))
+        );
+      })
+      .join(""),
+  );
+  for (const btn of document.querySelectorAll("nav button"))
+    btn.classList.toggle("selected", btn.dataset.act === view);
+}
+const chooser = (id, text, glyph) =>
+  html(
+    id,
+    icon(glyph) +
+      '<span class="clip">' +
+      esc(text) +
+      "</span>" +
+      icon("chevron-down"),
+  );
+function selectors() {
+  const s = current(),
+    running = hasRun(),
+    emptyPage = !messages.length && !running;
+  $("#chat").classList.toggle("empty", emptyPage);
+  html(
+    "#sessionTitle",
+    sid
+      ? '<span class="clip">' +
+          esc(s.title) +
+          "</span>" +
+          btn("sessionMenu", "", "ellipsis", sid, "", "会话操作")
+      : "",
+  );
+  html(
+    "#barTools",
+    sid
+      ? btn(
+          "trace",
+          trace ? "对话" : "轨迹",
+          trace ? "messages-square" : "route",
+        ) +
+          btn("todo", "清单", "list-checks") +
+          btn("export", "", "download", sid, "", "导出")
+      : "",
+  );
+  html(
+    "#selectors",
+    (!sid ? btn("chooseSpace", spaceOf(space).name, "folder-open") : "") +
+      btn("mode", s.mode === "plan" ? "计划模式" : "标准模式", "shapes") +
+      (s.preset ? btn("preset", "自定义角色", "user") : "") +
+      (s.goal ? btn("goal", s.goal.slice(0, 24), "target") : ""),
+  );
+  for (const b of document.querySelectorAll("#selectors button"))
+    b.insertAdjacentHTML("beforeend", icon("chevron-down"));
+  chooser(
+    "#permission",
+    s.permission === "ask" ? "修改前询问" : "工作区内修改",
+    "shield-check",
+  );
+  chooser("#model", s.model, "");
+  $("#thinking").hidden = !byId("models", s.model)?.reasoning;
+  chooser(
+    "#thinking",
+    { off: "不思考", low: "低", medium: "中", high: "高", max: "最大" }[
+      s.thinking
+    ] || "思考",
+    "brain",
+  );
+  html(
+    "#meter",
+    sid
+      ? "<span>" +
+          messages.filter((x) => x.role === "user").length +
+          " 轮 · " +
+          (s.steps || 0) +
+          " 步</span>" +
+          grow +
+          (s.summary ? "已压缩 · " : "") +
+          (s.usage || 0).toLocaleString() +
+          " tokens · 上下文 " +
+          (byId("models", s.model)?.context || 0).toLocaleString()
+      : "",
+  );
+  updateSend();
+}
+function updateSend() {
+  const running = hasRun(),
+    typed = promptBox.value.trim() || files.length;
+  const send = $("#send");
+  send.disabled = !typed && !running;
+  send.classList.toggle("stop", running && !typed);
+  send.title = running
+    ? typed
+      ? "排队发送 · Ctrl Enter 插入"
+      : "停止生成"
+    : "发送";
+  html(send, icon(running ? (typed ? "list-plus" : "square") : "arrow-up"));
+  draw();
+}
+function renderRun() {
+  const s = current();
+  html(
+    "#run",
+    hasRun()
+      ? '<span class="blink"></span> ' + esc(partial.tool || "正在处理")
+      : s.error
+        ? '<div class="danger">' + esc(s.error) + "</div>"
+        : s.status === "aborted"
+          ? "已停止"
+          : s.status === "interrupted"
+            ? "服务重启，上次执行已中断"
+            : "",
+  );
+  html(
+    "#queue",
+    queue
+      .map((t) => '<div class="clip">已排队 · ' + esc(t) + "</div>")
+      .join(""),
+  );
+}
+function renderApproval() {
+  const req = state.approvals.find((r) => r.sid === sid);
+  if ($("#approvals").dataset.request === (req?.id || "")) return;
+  $("#approvals").dataset.request = req?.id || "";
+  html(
+    "#approvals",
+    !req
+      ? ""
+      : "<article><b>" +
+          esc(req.kind) +
+          "</b>" +
+          textBlock(req.detail) +
+          (req.kind === "提问"
+            ? '<input id="answer" placeholder="输入答复">'
+            : "") +
+          row(
+            grow,
+            btn("reject", "拒绝", "", req.id),
+            btn(
+              "approve",
+              req.kind === "提问" ? "回复" : "允许一次",
+              "",
+              req.id,
+              "primary",
+            ),
+          ) +
+          "</article>",
+  );
+}
+const think = (value) =>
+  value
+    ? "<details><summary>思考过程</summary>" + textBlock(value) + "</details>"
+    : "";
+function renderMessage(m, i) {
+  const parts = content(m),
+    text = textOf(m);
+  if (trace)
+    return (
+      '<div class="entry"><div class="grow"><strong>' +
+      esc(m.toolName || m.role) +
+      "</strong> · " +
+      time(m.timestamp || Date.now()) +
+      (m.usage ? " · " + m.usage.totalTokens + " tokens" : "") +
+      "<details><summary>事件内容</summary>" +
+      textBlock(JSON.stringify(m, null, 2).slice(0, 48000)) +
+      "</details></div></div>"
+    );
+  if (m.role === "toolResult")
+    return (
+      '<details class="' +
+      (m.isError ? "danger" : "") +
+      '"><summary>' +
+      esc(m.toolName) +
+      " · " +
+      (m.isError ? "失败" : "已执行") +
+      "</summary>" +
+      textBlock(text) +
+      "</details>"
+    );
+  const tools = parts
+    .filter((c) => c.type === "toolCall")
+    .map(
+      (c) =>
+        "<details><summary>调用 " +
+        esc(c.name) +
+        "</summary>" +
+        textBlock(JSON.stringify(c.arguments, null, 2)) +
+        "</details>",
+    )
+    .join("");
+  const reasoning = parts
+    .filter((c) => c.type === "thinking")
+    .map((c) => think(c.thinking))
+    .join("");
+  const imgs = parts
+    .filter(
+      (c) =>
+        c.type === "image" && /^image\/(png|webp|jpeg|gif)$/.test(c.mimeType),
+    )
+    .map(
+      (c) =>
+        '<img src="data:' +
+        c.mimeType +
+        ";base64," +
+        esc(c.data) +
+        '" alt="附件">',
+    )
+    .join("");
+  const user = m.role === "user";
+  const actions =
+    btn("copy", "", "copy", i, "", "复制") +
+    btn("branch", "", "git-fork", i, "", "从这里分支") +
+    (user
+      ? btn("rewrite", "", "pencil", i, "", "编辑并回退")
+      : btn("retry", "", "refresh-cw", i, "", "重新生成"));
+  return (
+    '<article class="msg ' +
+    (user ? "user" : "assistant") +
+    '">' +
+    reasoning +
+    tools +
+    imgs +
+    (text
+      ? user
+        ? '<div class="bubble">' + esc(text) + "</div>"
+        : '<div class="markdown">' + md(text) + "</div>"
+      : "") +
+    (text || user
+      ? '<div class="meta">' +
+        time(m.timestamp || Date.now()) +
+        actions +
+        "</div>"
+      : "") +
+    "</article>"
+  );
+}
+function renderThread() {
+  html("#messages", messages.map(renderMessage).join(""));
+  for (const block of document.querySelectorAll(".markdown pre"))
+    block.insertAdjacentHTML(
+      "afterbegin",
+      btn("copyCode", "", "copy", "", "", "复制代码"),
+    );
+  renderPartial();
+  draw();
+}
+function scrollDown() {
+  if (sticky) $("#stream").scrollTop = $("#stream").scrollHeight;
+}
+function renderPartial() {
+  html(
+    "#partial",
+    think(partial.thinking) +
+      '<div class="markdown">' +
+      md(partial.text || "") +
+      "</div>",
+  );
+  scrollDown();
+}
+async function loadHistory() {
+  const id = sid;
+  if (!id) return;
+  const h = await api("history", { id });
+  if (id !== sid) return;
+  messages = h.messages;
+  partial = h.live;
+  changes = h.changes;
+  const idx = state.sessions.findIndex((s) => s.id === id);
+  if (idx >= 0) state.sessions[idx] = h.session;
+  renderThread();
+  selectors();
+  renderRun();
+  renderApproval();
+  scrollDown();
+}
+function navigate(name) {
+  view = name;
+  $("#chat").hidden = name !== "chat";
+  $("#page").hidden = name === "chat";
+  $("main").classList.toggle("pages", name !== "chat");
+  if (narrow.matches) $("#app").classList.add("fold");
+  if (name !== "chat") {
+    closeDrawer();
+    renderPage();
+  }
+  renderSidebar();
+  draw();
+}
+async function openSession(id = "", newSpace = space) {
+  if (sid !== id) {
+    sessionStorage["draft:" + sid] = promptBox.value;
+    promptBox.value = sessionStorage["draft:" + id] || "";
+    files = [];
+    renderFiles();
+  }
+  if (id && !byId("sessions", id)) await refresh();
+  const next = id ? byId("sessions", id)?.space : newSpace;
+  if (!next) return;
+  if (next !== space) closeDrawer();
+  space = next;
+  collapsed.delete(space);
+  sid = id;
+  localStorage.sid = id;
+  localStorage.space = space;
+  trace = false;
+  messages = [];
+  changes = [];
+  partial = {};
+  queue = [];
+  sticky = true;
+  if (!id) resetDraft();
+  navigate("chat");
+  renderThread();
+  selectors();
+  renderRun();
+  renderApproval();
+  if (id) await loadHistory();
+  if (tab && !["terminal", "files"].includes(tab)) await panel(tab);
+  resizeInput();
+  if (!narrow.matches) promptBox.focus();
+}
+async function update(attrs, id = sid) {
+  if (id) {
+    await api("update", { id, ...attrs });
+    await refresh();
+  } else {
+    Object.assign(draft, attrs);
+    selectors();
+  }
+}
+function events() {
+  source?.close();
+  source = new EventSource("/api/events");
+  let timeout, raf;
+  const sync = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(guard(refresh), 65);
+  };
+  for (const ev of [
+    "sessions",
+    "refresh",
+    "tasks",
+    "approval",
+    "queued",
+    "warning",
+    "delta",
+    "tool",
+    "message",
+    "finished",
+  ])
+    source.addEventListener(
+      ev,
+      guard(async (e) => {
+        const data = JSON.parse(e.data);
+        if (["sessions", "refresh", "tasks", "approval"].includes(ev)) {
+          sync();
+          return;
+        }
+        if (ev === "warning") {
+          toast(data.message);
+          return;
+        }
+        if (data.sid !== sid) return;
+        if (ev === "delta") {
+          partial[data.key] = (partial[data.key] || "") + data.chunk;
+          if (!raf)
+            raf = requestAnimationFrame(() => {
+              raf = null;
+              renderPartial();
+            });
+        }
+        if (ev === "tool") {
+          partial.tool = "执行 " + data.name;
+          renderRun();
+        }
+        if (ev === "message") {
+          if (data.message.role === "user") queue.shift();
+          if (data.message.role === "assistant") partial = {};
+          messages.push(data.message);
+          renderThread();
+          renderRun();
+        }
+        if (ev === "queued") {
+          queue.push(data.text);
+          renderRun();
+        }
+        if (ev === "finished") {
+          queue = [];
+          await loadHistory();
+          if (tab === "changes") await panel(tab);
+        }
+      }),
+    );
+  source.onerror = () => ($("#connection").textContent = "正在重连");
+  source.onopen = guard(async () => {
+    $("#connection").textContent = "";
+    await refresh();
+    await loadHistory();
+  });
+}
+const catalog = [
+  {
+    name: "代码审阅",
+    type: "preset",
+    content: "审阅当前变更，按影响程度报告可复现的问题、文件位置和验证步骤。",
+  },
+  {
+    name: "测试设计",
+    type: "skill",
+    content:
+      "结合当前工作区和需求，列出可观察的验收条件，覆盖边界、拒绝和重试路径。",
+  },
+  {
+    name: "中文协作",
+    type: "prompt",
+    content: "使用简体中文回答。解释主要改动和实测结果，保留命令与 API 原名。",
+  },
+];
+const types = {
+  mcp: "MCP 服务",
+  prompt: "全局指令",
+  skill: "技能",
+  preset: "Agent 角色",
+};
+function tabs(items, value, act) {
+  return (
+    '<div class="tabs">' +
+    Object.entries(items)
+      .map(([key, name]) =>
+        btn(act, name, "", key, key === value ? "selected" : ""),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function entry(glyph, title, subtitle, actions = "") {
+  return (
+    '<div class="entry"><span class="tile">' +
+    icon(glyph) +
+    '</span><div class="grow"><div>' +
+    esc(title) +
+    "</div><p>" +
+    esc(subtitle) +
+    "</p></div>" +
+    actions +
+    "</div>"
+  );
+}
+const pageHeader = (title, right) =>
+  "<header><h2>" + title + "</h2>" + right + "</header>";
+function renderPage() {
+  const scroll = $("#page").scrollTop;
+  if (view === "tasks") {
+    const stages = {
+      on: "已开启",
+      paused: "已暂停",
+      ended: "已结束",
+      all: "全部",
+    };
+    const tasks = state.tasks.filter(
+      (t) => taskFilter === "all" || t.state === taskFilter,
+    );
+    html(
+      "#page",
+      pageHeader(
+        "自动化任务",
+        btn("createTask", "新建", "plus", "", "primary"),
+      ) +
+        tabs(stages, taskFilter, "taskFilter") +
+        '<input id="taskSearch" placeholder="搜索自动化任务" value="' +
+        esc(query) +
+        '">' +
+        (tasks
+          .map((t) =>
+            entry(
+              "clock-3",
+              t.name,
+              (t.running ? "运行中" : stages[t.state]) +
+                " · " +
+                spaceOf(t.space).name +
+                " · " +
+                (t.cron ||
+                  (t.interval ? "每 " + t.interval + " 分钟" : "单次")) +
+                (t.state === "on" ? " · 下次 " + time(t.next) : "") +
+                (t.error ? " · " + t.error : ""),
+              (t.session ? btn("session", "查看记录", "", t.session) : "") +
+                btn("runTask", "", "play", t.id, "", "立即运行") +
+                btn(
+                  "toggleTask",
+                  "",
+                  t.state === "on" ? "pause" : "rotate-ccw",
+                  t.id,
+                  "",
+                  "暂停或恢复",
+                ) +
+                btn("createTask", "", "pencil", t.id, "", "编辑") +
+                btn("deleteTask", "", "trash-2", t.id, "danger", "删除"),
+            ),
+          )
+          .join("") ||
+          empty(
+            "没有" +
+              (taskFilter === "all" ? "" : stages[taskFilter]) +
+              "的自动化任务",
+            "calendar-clock",
+            btn("createTask", "新建自动化任务", "", "", "outline"),
+          )),
+    );
+    $("#taskSearch").oninput = (e) => {
+      query = e.target.value;
+      filterTasks();
+    };
+    filterTasks();
+  } else if (view === "plugins") {
+    const list = state.plugins.filter(
+      (p) => pluginFilter === "all" || p.type === pluginFilter,
+    );
+    html(
+      "#page",
+      pageHeader(
+        "插件",
+        row(
+          btn("refresh", "刷新", "refresh-cw", "", "outline"),
+          btn("addPlugin", "添加插件", "plus", "", "primary"),
+        ),
+      ) +
+        tabs(
+          { all: "已安装", discover: "发现", ...types },
+          pluginFilter,
+          "pluginFilter",
+        ) +
+        (pluginFilter === "discover"
+          ? catalog
+              .map((p, i) =>
+                entry(
+                  "package",
+                  p.name,
+                  p.content,
+                  state.plugins.some((x) => x.name === p.name)
+                    ? "已安装"
+                    : btn("install", "安装", "download", i, "outline"),
+                ),
+              )
+              .join("")
+          : list
+              .map((p) =>
+                entry(
+                  p.type === "mcp" ? "plug" : "blocks",
+                  p.name,
+                  types[p.type] + " · " + (p.enabled ? "已启用" : "已停用"),
+                  (p.type === "mcp"
+                    ? btn("probePlugin", "探测", "activity", p.id)
+                    : "") +
+                    btn(
+                      "togglePlugin",
+                      p.enabled ? "停用" : "启用",
+                      "",
+                      p.id,
+                      "outline",
+                    ) +
+                    btn("addPlugin", "", "settings-2", p.id, "", "配置") +
+                    btn("deletePlugin", "", "trash-2", p.id, "danger", "卸载"),
+                ),
+              )
+              .join("") ||
+            empty(
+              "暂无插件",
+              "blocks",
+              btn("pluginFilter", "浏览更多插件", "", "discover", "outline"),
+            )),
+    );
+  } else if (view === "prefs") {
+    let body = "";
+    if (prefsTab === "models")
+      body =
+        state.models
+          .map((m) =>
+            entry(
+              "cpu",
+              m.id,
+              m.endpoint +
+                " · " +
+                m.context +
+                " 上下文" +
+                (m.vision ? " · 图片" : "") +
+                (m.reasoning ? " · 思考" : ""),
+              btn("probe", "测试连接", "activity", m.id, "outline") +
+                btn("modelForm", "", "pencil", m.id, "", "编辑") +
+                btn("unmodel", "", "trash-2", m.id, "danger", "移除"),
+            ),
+          )
+          .join("") + btn("modelForm", "添加模型", "plus", "", "outline");
+    if (prefsTab === "general")
+      body =
+        select(
+          "外观",
+          "theme",
+          [
+            { id: "auto", name: "跟随系统" },
+            { id: "light", name: "浅色" },
+            { id: "dark", name: "深色" },
+          ],
+          localStorage.theme || "auto",
+        ) +
+        field(
+          "最大推理步骤",
+          "steps",
+          state.settings.steps || 24,
+          "number",
+          'min="1" max="100"',
+        ) +
+        field("系统指令", "system", state.settings.system || "", "area") +
+        row(
+          btn("savePrefs", "保存", "", "", "primary"),
+          btn("logout", "退出登录", "log-out"),
+        );
+    if (prefsTab === "usage") {
+      const counters = state.models.map((m) => {
+        const sessions = state.sessions.filter((s) => s.model === m.id);
+        return entry(
+          "chart-no-axes-column",
+          m.id,
+          sessions.length +
+            " 个会话 · " +
+            sessions.reduce((n, s) => n + s.usage, 0).toLocaleString() +
+            " tokens",
+        );
+      });
+      body =
+        counters.join("") +
+        '<p class="sub">按会话当前模型汇总，包含工具步骤。切换模型后累计量归入新模型。</p>';
+    }
+    if (prefsTab === "keys")
+      body = [
+        ["新建会话", "Ctrl + Alt + N"],
+        ["搜索会话", "Ctrl + K"],
+        ["发送消息", "Enter"],
+        ["换行", "Shift + Enter"],
+        ["执行中插入", "Ctrl + Enter"],
+        ["引用文件或会话", "@"],
+        ["指令与技能", "/"],
+      ]
+        .map(([k, v]) => entry("keyboard", k, v))
+        .join("");
+    html(
+      "#page",
+      pageHeader("设置", btn("new", "返回对话", "arrow-left")) +
+        tabs(
+          {
+            models: "模型",
+            general: "通用与 Agent",
+            usage: "用量",
+            keys: "快捷键",
+          },
+          prefsTab,
+          "prefsTab",
+        ) +
+        body,
+    );
+  }
+  $("#page").scrollTop = scroll;
+  draw();
+}
+function filterTasks() {
+  for (const el of document.querySelectorAll("#page .entry"))
+    el.hidden = !el.textContent.toLowerCase().includes(query.toLowerCase());
+}
+function taskDialog(id) {
+  const t = byId("tasks", id) || {};
+  const fields =
+    field("名称", "name", t.name, "text", "required") +
+    field("提示词", "prompt", t.prompt, "area", "required") +
+    select("工作区", "space", state.spaces, t.space || space) +
+    select("模型", "model", state.models, t.model || current().model) +
+    select(
+      "运行方式",
+      "kind",
+      [
+        { id: "interval", name: "按分钟重复" },
+        { id: "cron", name: "Cron 表达式" },
+        { id: "once", name: "仅一次" },
+      ],
+      t.cron ? "cron" : t.at ? "once" : "interval",
+    ) +
+    field("间隔（分钟）", "interval", t.interval || 60, "number", 'min="1"') +
+    field("五段 Cron · 北京时间", "cron", t.cron || "0 9 * * 1-5") +
+    field(
+      "本地时间",
+      "at",
+      t.at
+        ? new Date(t.at - new Date(t.at).getTimezoneOffset() * 60000)
+            .toISOString()
+            .slice(0, 16)
+        : "",
+      "datetime-local",
+    );
+  dialog(id ? "编辑自动化任务" : "新建自动化任务", fields, async (a) => {
+    await api("task", {
+      id,
+      name: a.name,
+      prompt: a.prompt,
+      model: a.model,
+      space: a.space,
+      cron: a.kind === "cron" ? a.cron : "",
+      at: a.kind === "once" ? new Date(a.at).getTime() : 0,
+      interval: a.kind === "interval" ? a.interval : 0,
+    });
+    taskFilter = "on";
+    await refresh();
+  });
+  const kind = $("[name=kind]");
+  kind.onchange = () => {
+    for (const key of ["interval", "cron", "at"])
+      $("[name=" + key + "]").parentElement.hidden =
+        kind.value !== (key === "at" ? "once" : key);
+  };
+  kind.onchange();
+}
+function pluginDialog(id) {
+  const p = byId("plugins", id) || {};
+  dialog(
+    id ? "配置插件" : "创建你的插件",
+    field("名称", "name", p.name, "text", "required") +
+      select(
+        "类型",
+        "type",
+        Object.entries(types).map(([id, name]) => ({ id, name })),
+        p.type || "skill",
+      ) +
+      '<div id="mcp"><small>仅运行可信的本地程序。探测或启用 MCP 会执行该命令，参数中请勿填写密钥。</small>' +
+      field("可执行文件", "command", p.command) +
+      field("参数 · JSON 数组", "args", JSON.stringify(p.args || [])) +
+      "</div>" +
+      field("指令内容", "content", p.content, "area") +
+      field("启用", "enabled", !!p.enabled, "check"),
+    async (a) => {
+      if (
+        a.type === "mcp" &&
+        a.enabled &&
+        !confirm("允许在工作区启动 " + a.command + " 吗？")
+      )
+        throw Error("未启用");
+      await api("plugin", {
+        ...a,
+        id,
+        args: a.type === "mcp" ? JSON.parse(a.args) : [],
+      });
+      pluginFilter = "all";
+      await refresh();
+    },
+  );
+  const type = $("[name=type]");
+  type.onchange = () => {
+    $("#mcp").hidden = type.value !== "mcp";
+    $("[name=content]").parentElement.hidden = type.value === "mcp";
+  };
+  type.onchange();
+}
+function modelDialog(id) {
+  const m = byId("models", id) || {};
+  dialog(
+    id ? "编辑模型" : "添加模型",
+    field("模型 ID", "id", id, "text", id ? "readonly" : "required") +
+      field(
+        "OpenAI 兼容地址",
+        "endpoint",
+        m.endpoint || "http://127.0.0.1:11434/v1",
+        "url",
+        "required",
+      ) +
+      field(
+        "API 密钥 · 同地址留空保留",
+        "key",
+        "",
+        "password",
+        'autocomplete="new-password"',
+      ) +
+      "<small>页面录入的密钥将以明文保存在本机 SQLite。推荐通过服务端环境变量配置。</small>" +
+      field(
+        "上下文窗口",
+        "context",
+        m.context || 32768,
+        "number",
+        'min="2048"',
+      ) +
+      field("支持图片", "vision", m.vision, "check") +
+      field("支持思考", "reasoning", m.reasoning, "check"),
+    async (a) => {
+      await api("model", a);
+      await refresh();
+    },
+  );
+}
+function closeDrawer() {
+  if (
+    editFile &&
+    $("#editor") &&
+    $("#editor").value !== editFile.original &&
+    !confirm("放弃未保存的修改？")
+  )
+    return false;
+  editFile = null;
+  tab = "";
+  $("#drawer").hidden = true;
+  socket?.close();
+  socket = null;
+  resize?.disconnect();
+  term?.dispose();
+  term = null;
+  html("#term", "");
+  return true;
+}
+async function showFiles(path = ".") {
+  const records = await api("files", { space, path });
+  folder = path;
+  editFile = null;
+  html(
+    "#tools",
+    row(
+      btn("filesUp", "", "arrow-up", path, "", "上一级"),
+      '<span class="grow clip">' + esc(path) + "</span>",
+      btn("newFile", "", "file-plus", "", "", "新建文件"),
+      btn("newDir", "", "folder-plus", "", "", "新建目录"),
+      btn("fileSearch", "", "search", "", "", "搜索内容"),
+    ) +
+      records
+        .map(
+          (x) =>
+            '<button class="file" data-act="' +
+            (x.dir ? "openDir" : "openFile") +
+            '" data-id="' +
+            esc(x.path) +
+            '">' +
+            icon(x.dir ? "folder" : "file-text") +
+            '<span class="clip">' +
+            esc(x.name) +
+            "</span>" +
+            grow +
+            '<span class="hover" data-act="fileMenu" data-id="' +
+            esc(x.path) +
+            '">' +
+            icon("ellipsis") +
+            "</span></button>",
+        )
+        .join("") +
+      (!records.length ? empty("空目录", "folder") : ""),
+  );
+  draw();
+}
+async function openFile(path) {
+  const ext = path.split(".").pop().toLowerCase();
+  const image = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext);
+  const result = await api(image ? "image" : "read", { space, path });
+  editFile = image ? null : { path, original: result.text };
+  html(
+    "#tools",
+    row(
+      btn("backFiles", "", "arrow-left", "", "", "返回"),
+      '<span class="grow clip">' + esc(path) + "</span>",
+      btn("fileRef", "", "at-sign", path, "", "引用"),
+      image ? "" : btn("saveFile", "保存", "save", "", "outline"),
+    ) +
+      (image
+        ? '<img alt="预览" src="data:image/' +
+          ext +
+          ";base64," +
+          result.data +
+          '">'
+        : '<textarea class="mono" id="editor" spellcheck="false"></textarea>'),
+  );
+  if (!image) $("#editor").value = result.text;
+  draw();
+}
+function terminal() {
+  if (term) {
+    fit.fit();
+    term.focus();
+    return;
+  }
+  term = new Terminal({
+    fontSize: 13,
+    fontFamily: "Consolas, monospace",
+    cursorBlink: true,
+    theme: { background: "#17191e" },
+  });
+  fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($("#term"));
+  const ws = (socket = new WebSocket(
+    (location.protocol === "https:" ? "wss:" : "ws:") +
+      "//" +
+      location.host +
+      "/terminal?space=" +
+      encodeURIComponent(space),
+  ));
+  const send = (value) => {
+    if (ws.readyState === 1) ws.send(JSON.stringify(value));
+  };
+  term.onData((data) => send({ data }));
+  term.onResize(({ cols, rows }) => send({ cols, rows }));
+  ws.onopen = () => {
+    if (ws !== socket) return;
+    fit.fit();
+    send({ cols: term.cols, rows: term.rows });
+    term.focus();
+  };
+  ws.onmessage = (e) => {
+    if (ws === socket) term.write(e.data);
+  };
+  ws.onclose = () => {
+    if (ws === socket) term.writeln("\r\n[终端已断开，关闭面板后可重新连接]");
+  };
+  resize = new ResizeObserver(() => {
+    if (tab === "terminal") fit.fit();
+  });
+  resize.observe($("#term"));
+}
+async function panel(name) {
+  if (
+    editFile &&
+    $("#editor") &&
+    $("#editor").value !== editFile.original &&
+    !confirm("放弃未保存的修改？")
+  )
+    return;
+  editFile = null;
+  tab = name;
+  $("#drawer").hidden = false;
+  html(
+    "#tabs",
+    Object.entries({
+      files: "文件",
+      changes: "变更",
+      terminal: "终端",
+      jobs: "任务",
+      outline: "大纲",
+    })
+      .map(([k, t]) => btn("panel", t, "", k, k === tab ? "selected" : ""))
+      .join("") +
+      grow +
+      btn("drawer", "", "x", "", "", "关闭"),
+  );
+  $("#term").hidden = tab !== "terminal";
+  $("#tools").hidden = tab === "terminal";
+  html("#tools", "");
+  draw();
+  if (tab === "terminal") return terminal();
+  if (tab === "files") return showFiles(folder);
+  if (tab === "changes") {
+    html(
+      "#tools",
+      row(
+        btn("git", "Git 状态", "git-branch", "status"),
+        btn("git", "差异", "", "diff"),
+        btn("git", "历史", "", "log"),
+      ) +
+        '<div id="git"></div>' +
+        ([...changes]
+          .reverse()
+          .map(
+            (c) =>
+              "<details open><summary>" +
+              esc(c.path) +
+              " · " +
+              time(c.time) +
+              "</summary>" +
+              textBlock(c.patch) +
+              (c.undone
+                ? "已撤销"
+                : btn("undo", "撤销本次修改", "undo-2", c.id, "outline")) +
+              "</details>",
+          )
+          .join("") || empty("本会话暂无文件修改", "file-diff")),
+    );
+  }
+  if (tab === "jobs") {
+    const jobs = await api("jobs", { space });
+    html(
+      "#tools",
+      row(
+        btn("job", "运行命令", "play"),
+        btn("panel", "刷新", "refresh-cw", "jobs"),
+      ) +
+        jobs
+          .map(
+            (j) =>
+              "<details open><summary>" +
+              esc(j.command) +
+              " · " +
+              (j.code === null ? "运行中" : "退出 " + j.code) +
+              "</summary>" +
+              textBlock(j.output) +
+              (j.code === null ? btn("kill", "停止", "square", j.id) : "") +
+              "</details>",
+          )
+          .join(""),
+    );
+  }
+  if (tab === "outline")
+    html(
+      "#tools",
+      row(btn("todo", "清单", "list-checks"), btn("goal", "目标", "target")) +
+        messages
+          .map((m, i) =>
+            m.role === "user"
+              ? btn("jump", textOf(m).slice(0, 70), "message-circle", i, "file")
+              : "",
+          )
+          .join("") +
+        "<hr>" +
+        state.sessions
+          .filter((x) => x.parent === sid)
+          .map((s) => btn("session", s.title, "bot", s.id, "file"))
+          .join(""),
+    );
+  draw();
+}
+function resizeInput() {
+  promptBox.style.height = "auto";
+  promptBox.style.height = Math.min(210, promptBox.scrollHeight) + "px";
+  updateSend();
+}
+function renderFiles() {
+  html(
+    "#attachments",
+    files
+      .map((f, i) => btn("drop", f.name, "x", i, "chip", "移除 " + f.name))
+      .join(""),
+  );
+  updateSend();
+}
+async function attach(input) {
+  for (const f of input) {
+    if (f.size > 5 * 1024 * 1024 || files.length >= 6) {
+      toast("最多 6 个附件，单个不超过 5 MB");
+      continue;
+    }
+    if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) {
+      const data = await new Promise((ok, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => ok(reader.result.split(",")[1]);
+        reader.onerror = fail;
+        reader.readAsDataURL(f);
+      });
+      files.push({
+        name: f.name,
+        image: { type: "image", mimeType: f.type, data },
+      });
+    } else {
+      const text = await f.text();
+      if (text.includes("\0") || text.length > 60000) {
+        toast("仅支持图片与不超过 6 万字符的文本");
+        continue;
+      }
+      files.push({ name: f.name, text });
+    }
+  }
+  renderFiles();
+}
+async function reference(kind, id) {
+  if (kind === "chat") {
+    const h = await api("history", { id });
+    files.push({
+      name: h.session.title,
+      text: h.messages
+        .map((m) => m.role + " " + textOf(m))
+        .join("\n")
+        .slice(-28000),
+    });
+  } else if (/\.(png|jpg|jpeg|webp|gif)$/i.test(id)) {
+    const { data } = await api("image", { space, path: id });
+    files.push({
+      name: id,
+      image: {
+        type: "image",
+        mimeType:
+          "image/" + id.split(".").pop().toLowerCase().replace(/^jpg$/, "jpeg"),
+        data,
+      },
+    });
+  } else
+    files.push({
+      name: id,
+      text: (await api("read", { space, path: id })).text.slice(0, 60000),
+    });
+  promptBox.value = promptBox.value.replace(/@[^\s@]*$/, "");
+  renderFiles();
+  promptBox.focus();
+}
+const commands = [
+  ["goal", "/goal  设定目标", "target"],
+  ["todo", "/todo  待办清单", "list-checks"],
+  ["compact", "/compact  压缩上下文", "archive"],
+  ["plan", "/plan  切换计划模式", "map"],
+  ["preset", "/agent  切换角色", "bot"],
+  ["export", "/export  导出会话", "download"],
+  ["new", "/new  新建会话", "plus"],
+];
+async function suggestions() {
+  const text = promptBox.value;
+  if (/^\/[^\s]*$/.test(text))
+    menu(
+      promptBox,
+      [
+        ...commands,
+        ...state.plugins
+          .filter((p) => p.type === "skill" && p.enabled)
+          .map((p) => ["skill", "/" + p.name, "sparkles", p.id]),
+      ].filter((a) => a[1].includes(text)),
+    );
+  else if (/@[^\s@]*$/.test(text)) {
+    const q = text.slice(text.lastIndexOf("@") + 1).toLowerCase();
+    const options = await api("find", { space, pattern: "**/*" });
+    if (promptBox.value !== text) return;
+    menu(promptBox, [
+      ...state.sessions
+        .filter(
+          (s) =>
+            s.id !== sid &&
+            s.space === space &&
+            s.title.toLowerCase().includes(q),
+        )
+        .slice(0, 4)
+        .map((s) => ["chatRef", s.title, "messages-square", s.id]),
+      ...options
+        .filter((p) => p.toLowerCase().includes(q))
+        .slice(0, 40)
+        .map((p) => ["fileRef", p, "file", p]),
+    ]);
+  } else pop.hidden = true;
+}
+let sending = false;
+async function send(steer = false) {
+  if (sending) return;
+  const raw = promptBox.value.trim();
+  if (!raw && !files.length) {
+    if (hasRun()) await api("stop", { id: sid });
+    return;
+  }
+  const command = commands.find((c) => c[1].split(" ")[0] === raw);
+  if (command) {
+    promptBox.value = "";
+    pop.hidden = true;
+    resizeInput();
+    return action(command[0], "", promptBox);
+  }
+  const images = files.filter((f) => f.image).map((f) => f.image);
+  if (images.length && !byId("models", current().model).vision)
+    throw Error("请选择支持图片的模型");
+  const text = [
+    raw || "请分析所附内容",
+    ...files
+      .filter((f) => !f.image)
+      .map((f) => "附件 " + f.name + "\n" + f.text),
+  ].join("\n\n");
+  sending = true;
+  try {
+    if (!sid) {
+      const session = await api("new", { ...draft, space });
+      sid = session.id;
+      localStorage.sid = sid;
+      state.sessions.unshift(session);
+      renderSidebar();
+    }
+    await api("prompt", {
+      id: sid,
+      text,
+      images,
+      steer,
+      requestId: crypto.randomUUID(),
+    });
+    promptBox.value = "";
+    files = [];
+    renderFiles();
+    resizeInput();
+    sessionStorage.removeItem("draft:" + sid);
+    sessionStorage.removeItem("draft:");
+    sticky = true;
+    pop.hidden = true;
+    await refresh();
+  } finally {
+    sending = false;
+  }
+}
+async function searchSessions() {
+  dialog(
+    "搜索全部会话",
+    '<input id="searchBox" placeholder="搜索标题或消息" autofocus><div id="results"></div>',
+  );
+  const box = $("#searchBox");
+  box.oninput = guard(async () => {
+    const q = box.value.trim(),
+      ids = q ? await api("search", { q }) : [];
+    if (q !== box.value.trim()) return;
+    html(
+      "#results",
+      state.sessions
+        .filter(
+          (s) =>
+            !q ||
+            ids.includes(s.id) ||
+            s.title.toLowerCase().includes(q.toLowerCase()),
+        )
+        .slice(0, 80)
+        .map((s) =>
+          entry(
+            "message-square",
+            s.title,
+            spaceOf(s.space).name + " · " + time(s.updated),
+            btn("session", "打开", "", s.id),
+          ),
+        )
+        .join("") || empty("未找到会话", "search"),
+    );
+    draw();
+  });
+  box.oninput();
+}
+function exportChat(id) {
+  return api("history", { id }).then((h) =>
+    download(
+      "pi-" + id + ".md",
+      "# " +
+        h.session.title +
+        "\n\n" +
+        h.messages
+          .map(
+            (m) =>
+              "## " +
+              m.role +
+              "\n\n" +
+              textOf(m) +
+              content(m)
+                .filter((c) => c.type === "toolCall")
+                .map((c) => "\n" + JSON.stringify(c))
+                .join(""),
+          )
+          .join("\n\n"),
+    ),
+  );
+}
+async function action(act, id = "", el) {
+  const s = current();
+  if (
+    [
+      "goal",
+      "todo",
+      "compact",
+      "plan",
+      "preset",
+      "export",
+      "new",
+      "skill",
+    ].includes(act) &&
+    /^\/[^\s]*$/.test(promptBox.value)
+  ) {
+    promptBox.value = "";
+    resizeInput();
+  }
+  if (act === "close") {
+    modal.close();
+    return;
+  }
+  if (act === "sidebar") {
+    $("#app").classList.toggle("fold");
+    return;
+  }
+  if (act === "new") {
+    if (!closeDrawer()) return;
+    return openSession("", id || space);
+  }
+  if (act === "session") {
+    modal.close();
+    return openSession(id);
+  }
+  if (act === "refresh") return refresh();
+  if (act === "search") return searchSessions();
+  if (act === "filter")
+    return menu(el, [
+      ["filterSet", "当前会话", "messages-square", "current"],
+      ["filterSet", "仅置顶", "pin", "pin"],
+      ["filterSet", "已归档", "archive", "archived"],
+    ]);
+  if (act === "filterSet") {
+    filter = id;
+    renderSidebar();
+    draw();
+    return;
+  }
+  if (act === "workspace") {
+    if (space !== id) {
+      folder = ".";
+      if (!closeDrawer()) return;
+      return openSession("", id);
+    }
+    if (collapsed.has(id)) collapsed.delete(id);
+    else collapsed.add(id);
+    renderSidebar();
+    draw();
+    return;
+  }
+  if (act === "workspaceMenu")
+    return menu(el, [
+      ["new", "新会话", "plus", id],
+      ["space", "重命名", "pencil", id],
+      ["unspace", "移除工作区", "folder-minus", id],
+    ]);
+  if (act === "space") {
+    const w = byId("spaces", id) || {};
+    return dialog(
+      id ? "重命名工作区" : "添加工作区",
+      field("名称", "name", w.name, "text", "required") +
+        field(
+          "相对 PI_WORKSPACE 的目录",
+          "path",
+          w.path,
+          "text",
+          id ? "readonly" : "required",
+        ) +
+        (!id ? field("目录不存在时创建", "create", true, "check") : ""),
+      async (a) => {
+        const next = await api("space", { ...a, id });
+        await refresh();
+        folder = ".";
+        await openSession("", next.id);
+      },
+    );
+  }
+  if (act === "unspace" && confirm("从列表移除？磁盘文件会保留。")) {
+    await api("unspace", { id });
+    await refresh();
+    return openSession("", "default");
+  }
+  if (act === "sessionMenu") {
+    const item = byId("sessions", id);
+    return menu(el, [
+      ["rename", "重命名", "pencil", id],
+      ["pin", item.pin ? "取消置顶" : "置顶", "pin", id],
+      ["fork", "分支会话", "git-fork", id],
+      ["export", "导出 Markdown", "download", id],
+      ["archive", item.archived ? "取消归档" : "归档", "archive", id],
+      null,
+      ["remove", "删除会话", "trash-2", id, "danger"],
+    ]);
+  }
+  if (act === "rename")
+    return ask("重命名会话", "标题", byId("sessions", id).title, (title) =>
+      update({ title }, id),
+    );
+  if (act === "pin") return update({ pin: !byId("sessions", id).pin }, id);
+  if (act === "archive")
+    return update({ archived: !byId("sessions", id).archived }, id);
+  if (act === "remove" && confirm("永久删除此次会话及对应的撤销记录？")) {
+    const active = id === sid;
+    await api("remove", { id });
+    await refresh();
+    if (active) await openSession("");
+    return;
+  }
+  if (act === "branch" || act === "fork") {
+    const copy = await api("fork", {
+      id: act === "fork" ? id : sid,
+      until: act === "branch" ? Number(id) + 1 : undefined,
+    });
+    await refresh();
+    return openSession(copy.id);
+  }
+  if (act === "copy" || act === "copyCode") {
+    await navigator.clipboard.writeText(
+      act === "copy" ? textOf(messages[id]) : el.parentElement.innerText,
+    );
+    toast("已复制");
+    return;
+  }
+  if (act === "export") {
+    if (id || sid) return exportChat(id || sid);
+    throw Error("请先发送消息");
+  }
+  if (act === "rewrite" || act === "retry") {
+    let index = +id;
+    while (index > 0 && messages[index]?.role !== "user") index--;
+    if (!confirm("回退到这条消息？之后的消息将被移除，磁盘改动不会撤销。"))
+      return;
+    const msg = messages[index];
+    await api("truncate", { id: sid, index });
+    await loadHistory();
+    promptBox.value = textOf(msg);
+    files = content(msg)
+      .filter((c) => c.type === "image")
+      .map((image) => ({ name: "图片", image }));
+    renderFiles();
+    resizeInput();
+    promptBox.focus();
+    if (act === "retry") await send();
+    return;
+  }
+  if (act === "trace") {
+    trace = !trace;
+    selectors();
+    renderThread();
+    return;
+  }
+  if (act === "send") return send();
+  if (act === "approve" || act === "reject") {
+    await api("answer", {
+      id,
+      ok: act === "approve",
+      answer: $("#answer")?.value,
+    });
+    return refresh();
+  }
+  if (act === "add")
+    return menu(el, [
+      ["upload", "上传图片或文本", "paperclip"],
+      ["ref", "引用文件或对话", "at-sign"],
+      ["commands", "指令与技能", "slash"],
+    ]);
+  if (act === "upload") return $("#upload").click();
+  if (act === "ref" || act === "commands") {
+    promptBox.value += act === "ref" ? "@" : "/";
+    promptBox.focus();
+    return suggestions();
+  }
+  if (act === "fileRef" || act === "chatRef")
+    return reference(act === "fileRef" ? "file" : "chat", id);
+  if (act === "drop") {
+    files.splice(+id, 1);
+    renderFiles();
+    return;
+  }
+  if (act === "skill") {
+    const p = byId("plugins", id);
+    promptBox.value = p.content + "\n";
+    resizeInput();
+    promptBox.focus();
+    return;
+  }
+  if (act === "chooseSpace")
+    return menu(
+      el,
+      state.spaces.map((w) => ["new", w.name, "folder", w.id]),
+    );
+  if (act === "model")
+    return menu(el, [
+      ...state.models.map((m) => [
+        "setModel",
+        m.id,
+        m.id === s.model ? "check" : "cpu",
+        m.id,
+      ]),
+      null,
+      ["prefs", "模型设置", "settings-2", "models"],
+    ]);
+  if (act === "setModel") {
+    await update({ model: id, thinking: "off" });
+    localStorage.model = id;
+    return;
+  }
+  if (act === "thinking")
+    return menu(
+      el,
+      ["off", "low", "medium", "high", "max"].map((x) => [
+        "effort",
+        x,
+        s.thinking === x ? "check" : "brain",
+        x,
+      ]),
+    );
+  if (act === "effort") return update({ thinking: id });
+  if (act === "permission")
+    return menu(el, [
+      ["perm", "修改前询问", "shield", "ask"],
+      ["perm", "工作区内修改", "shield-check", "workspace"],
+    ]);
+  if (act === "perm") {
+    await update({ permission: id });
+    localStorage.permission = id;
+    return;
+  }
+  if (act === "mode")
+    return menu(el, [
+      ["setMode", "标准模式", "shapes", "normal"],
+      ["setMode", "计划模式 · 只读", "map", "plan"],
+      ["preset", "Agent 角色", "bot"],
+    ]);
+  if (act === "plan")
+    return update({ mode: s.mode === "plan" ? "normal" : "plan" });
+  if (act === "setMode") return update({ mode: id });
+  if (act === "preset") {
+    const presets = state.plugins.filter(
+      (p) => p.type === "preset" && p.enabled,
+    );
+    return dialog(
+      "Agent 角色",
+      select(
+        "从插件载入",
+        "preset",
+        [{ id: "", name: "手动输入" }, ...presets],
+        "",
+      ) + field("系统提示词，留空恢复默认", "instruction", s.preset, "area"),
+      (a) =>
+        update({ preset: byId("plugins", a.preset)?.content || a.instruction }),
+    );
+  }
+  if (act === "goal")
+    return dialog(
+      "会话目标",
+      field("目标将加入后续每轮请求，清空可结束", "goal", s.goal, "area"),
+      (a) => update({ goal: a.goal }),
+    );
+  if (act === "todo")
+    return dialog(
+      "待办清单",
+      field(
+        "每行一项，已完成的项以 [x] 开头",
+        "list",
+        (s.todos || []).map((t) => (t.done ? "[x] " : "") + t.text).join("\n"),
+        "area",
+      ),
+      (a) =>
+        update({
+          todos: a.list
+            .split("\n")
+            .filter(Boolean)
+            .map((t) => ({
+              done: t.startsWith("[x]"),
+              text: t.replace(/^\[x\]\s*/, ""),
+            })),
+        }),
+    );
+  if (act === "compact") {
+    if (!sid) throw Error("会话为空");
+    toast("正在生成摘要…");
+    await api("compact", { id: sid });
+    await refresh();
+    return toast("已压缩上下文，原记录保留");
+  }
+  if (act === "plugins" || act === "tasks") {
+    query = "";
+    pluginFilter = "all";
+    return navigate(act);
+  }
+  if (act === "more")
+    return menu(el, [
+      ["pluginFilter", "浏览更多插件", "blocks", "discover"],
+      ["addPlugin", "创建你的插件", "plus"],
+    ]);
+  if (act === "settings")
+    return menu(el, [
+      ["prefs", "设置", "settings", "general"],
+      ["prefs", "模型与密钥", "cpu", "models"],
+      ["prefs", "用量统计", "chart-column", "usage"],
+      ["prefs", "快捷键", "keyboard", "keys"],
+      ["filterSet", "已归档会话", "archive", "archived"],
+    ]);
+  if (act === "prefs" || act === "prefsTab") {
+    prefsTab = id;
+    return navigate("prefs");
+  }
+  if (act === "savePrefs") {
+    const args = {
+      system: $("[name=system]").value,
+      steps: $("[name=steps]").value,
+    };
+    localStorage.theme = $("[name=theme]").value;
+    theme();
+    await api("settings", args);
+    await refresh();
+    return toast("设置已保存");
+  }
+  if (act === "logout") {
+    await api("logout");
+    location.reload();
+    return;
+  }
+  if (act === "modelForm") return modelDialog(id);
+  if (act === "unmodel" && confirm("移除此模型？")) {
+    await api("unmodel", { id });
+    return refresh();
+  }
+  if (act === "probe") {
+    el.disabled = true;
+    el.textContent = "测试中…";
+    try {
+      const result = await api("probe", { id });
+      toast(result.text);
+    } finally {
+      renderPage();
+    }
+    return;
+  }
+  if (act === "taskFilter") {
+    taskFilter = id;
+    return renderPage();
+  }
+  if (act === "createTask") return taskDialog(id);
+  if (["runTask", "toggleTask", "deleteTask"].includes(act)) {
+    if (act === "deleteTask" && !confirm("删除自动化任务？")) return;
+    await api("taskAction", {
+      id,
+      action:
+        act === "runTask" ? "run" : act === "toggleTask" ? "toggle" : "remove",
+    });
+    return refresh();
+  }
+  if (act === "pluginFilter") {
+    pluginFilter = id;
+    return navigate("plugins");
+  }
+  if (act === "addPlugin") return pluginDialog(id);
+  if (act === "install") {
+    await api("plugin", { ...catalog[id], enabled: true });
+    await refresh();
+    return toast("插件已启用");
+  }
+  if (["probePlugin", "togglePlugin", "deletePlugin"].includes(act)) {
+    if (act === "deletePlugin" && !confirm("卸载此插件？")) return;
+    const p = byId("plugins", id);
+    if (
+      p.type === "mcp" &&
+      (act === "probePlugin" || (act === "togglePlugin" && !p.enabled)) &&
+      !confirm("允许执行本机程序 " + p.command + " " + p.args.join(" ") + "？")
+    )
+      return;
+    const r = await api("pluginAction", {
+      id,
+      space,
+      action:
+        act === "probePlugin"
+          ? "probe"
+          : act === "togglePlugin"
+            ? "toggle"
+            : "remove",
+    });
+    if (act === "probePlugin") toast("工具 · " + r.join("、"));
+    return refresh();
+  }
+  if (act === "drawer") return tab ? closeDrawer() : panel("files");
+  if (act === "panel") return panel(id);
+  if (act === "openDir") return showFiles(id);
+  if (act === "openFile") return openFile(id);
+  if (act === "filesUp")
+    return showFiles(id.split("/").slice(0, -1).join("/") || ".");
+  if (act === "backFiles") return panel("files");
+  if (act === "saveFile") {
+    const text = $("#editor").value;
+    await api("save", { space, ...editFile, text });
+    editFile.original = text;
+    return toast("已保存");
+  }
+  if (act === "newFile" || act === "newDir")
+    return ask(
+      "新建",
+      "工作区相对路径",
+      folder === "." ? "" : folder + "/",
+      async (path) => {
+        if (act === "newFile") {
+          await api("save", { space, path, text: "", original: null });
+          await openFile(path);
+        } else {
+          await api("file", { space, path, action: "mkdir" });
+          await showFiles(folder);
+        }
+      },
+    );
+  if (act === "fileMenu")
+    return menu(el, [
+      ["fileRef", "引用", "at-sign", id],
+      ["renameFile", "重命名", "pencil", id],
+      ["deleteFile", "删除文件", "trash-2", id, "danger"],
+    ]);
+  if (act === "renameFile")
+    return ask("重命名", "目标路径", id, async (to) => {
+      await api("file", { space, path: id, to, action: "rename" });
+      await showFiles(folder);
+    });
+  if (act === "deleteFile" && confirm("从磁盘删除 " + id + "？")) {
+    await api("file", { space, path: id, action: "delete" });
+    return showFiles(folder);
+  }
+  if (act === "fileSearch")
+    return ask("工作区搜索", "搜索文本", "", async (q) => {
+      const data = await api("find", { space, q });
+      html(
+        "#tools",
+        btn("backFiles", "返回", "arrow-left") +
+          textBlock(data.join("\n") || "没有匹配结果"),
+      );
+      draw();
+    });
+  if (act === "git") {
+    const r = await api("git", { space, action: id });
+    html("#git", textBlock(r.output || "无变更"));
+    return;
+  }
+  if (act === "undo" && confirm("撤销此次文件修改？")) {
+    await api("undo", { id });
+    await loadHistory();
+    return panel("changes");
+  }
+  if (act === "job")
+    return ask(
+      "运行后台命令",
+      "以服务进程权限执行，最长 10 分钟",
+      "",
+      async (command) => {
+        await api("job", { space, command });
+        await panel("jobs");
+      },
+      "area",
+    );
+  if (act === "kill") {
+    await api("kill", { space, id });
+    return panel("jobs");
+  }
+  if (act === "jump") {
+    const items = $("#messages").children;
+    items[id]?.scrollIntoView({ block: "center" });
+    if (narrow.matches) closeDrawer();
+  }
+}
+
+document.addEventListener(
+  "click",
+  guard(async (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!pop.contains(e.target) || el) pop.hidden = true;
+    if (!el) return;
+    e.preventDefault();
+    await action(el.dataset.act, el.dataset.id || "", el);
+  }),
+);
+document.addEventListener(
+  "keydown",
+  guard(async (e) => {
+    if (e.key === "Escape") pop.hidden = true;
+    if (modal.open || e.target.closest("#term")) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      await searchSessions();
+    }
+    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      await action("new");
+    }
+    if (
+      e.target === promptBox &&
+      e.key === "Enter" &&
+      !e.isComposing &&
+      !e.shiftKey
+    ) {
+      e.preventDefault();
+      await send(e.ctrlKey);
+    }
+  }),
+);
+$("#stream").onscroll = (e) => {
+  const t = e.target;
+  sticky = t.scrollHeight - t.scrollTop - t.clientHeight < 90;
+};
+promptBox.oninput = guard(async () => {
+  resizeInput();
+  await suggestions();
+});
+promptBox.onpaste = guard(async (e) => {
+  if (e.clipboardData.files.length) {
+    e.preventDefault();
+    await attach(e.clipboardData.files);
+  }
+});
+$("#upload").onchange = guard(async (e) => {
+  await attach(e.target.files);
+  e.target.value = "";
+});
+$("#box").ondragover = (e) => e.preventDefault();
+$("#box").ondrop = guard(async (e) => {
+  e.preventDefault();
+  await attach(e.dataTransfer.files);
+});
+for (const b of document.querySelectorAll("[data-icon]"))
+  html(b, icon(b.dataset.icon));
+async function boot(token) {
+  theme();
+  if (token) await api("login", { token });
+  state = await api("state");
+  resetDraft();
+  $("#gate").hidden = true;
+  $("#app").hidden = false;
+  $("#app").classList.toggle("fold", narrow.matches);
+  await openSession(
+    byId("sessions", localStorage.sid)?.id || "",
+    spaceOf(localStorage.space).id,
+  );
+  events();
+}
+$("#login").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await boot($("#login input").value);
+    $("#login input").value = "";
+  } catch (err) {
+    $("#login small").textContent = err.message;
+  }
+};
+const launchToken = new URLSearchParams(location.hash.slice(1)).get("token");
+if (launchToken) history.replaceState(null, "", location.pathname);
+boot(launchToken).catch((e) => {
+  $("#gate").hidden = false;
+  $("#login small").textContent = e.message;
+});

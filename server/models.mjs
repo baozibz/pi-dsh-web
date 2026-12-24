@@ -1,0 +1,129 @@
+import { Agent } from "@earendil-works/pi-agent-core";
+import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
+import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
+import { check, required, textOf } from "./store.mjs";
+
+const deepseek = await deepseekProvider().getModels();
+const defaults = process.env.PI_MODELS || "qwen2.5:7b";
+export function seedModels(store) {
+  if (store.all("models").length) return;
+  for (const id of defaults.split(","))
+    store.put("models", {
+      id: id.trim(),
+      endpoint: process.env.PI_BASE_URL || "http://127.0.0.1:11434/v1",
+      source: "env",
+      context: 32768,
+      vision: /vl|3\.5/.test(id),
+    });
+  if (process.env.DEEPSEEK_API_KEY)
+    for (const m of deepseek)
+      store.put("models", {
+        id: m.id,
+        source: "deepseek",
+        endpoint: m.baseUrl,
+        context: m.contextWindow,
+        vision: m.input.includes("image"),
+        reasoning: true,
+      });
+}
+export function validateModel(input, old) {
+  const id = required(input.id, 180),
+    url = new URL(input.endpoint);
+  check(
+    !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" &&
+          [
+            "127.0.0.1",
+            "localhost",
+            "[::1]",
+            "host.docker.internal",
+            "ollama",
+          ].includes(url.hostname))),
+    "仅支持 HTTPS 或本机 Ollama 地址",
+  );
+  const context = Number(input.context) || 32768;
+  check(
+    Number.isSafeInteger(context) && context >= 2048 && context <= 4000000,
+    "上下文大小无效",
+  );
+  const endpoint = url.href.replace(/\/$/, "");
+  return {
+    id,
+    endpoint,
+    context,
+    vision: !!input.vision,
+    reasoning: !!input.reasoning,
+    ...(old?.endpoint === endpoint ? { source: old.source, key: old.key } : {}),
+    ...(input.key ? { key: required(input.key, 2048), source: "local" } : {}),
+  };
+}
+export function createAgent(config, options) {
+  const meta =
+    config.endpoint === "https://api.deepseek.com" &&
+    deepseek.find((m) => m.id === config.id);
+  const key =
+    config.source === "deepseek"
+      ? process.env.DEEPSEEK_API_KEY
+      : config.source === "env"
+        ? process.env.PI_API_KEY
+        : config.key;
+  const model = {
+    id: config.id,
+    name: config.id,
+    api: "openai-completions",
+    provider: "pi-web",
+    baseUrl: config.endpoint,
+    reasoning: !!config.reasoning,
+    input: config.vision ? ["text", "image"] : ["text"],
+    contextWindow: config.context,
+    maxTokens: Math.min(8192, Math.floor(config.context / 2)),
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    compat: {
+      supportsStore: false,
+      supportsStrictMode: false,
+      maxTokensField: "max_tokens",
+      supportsDeveloperRole: false,
+    },
+    ...(meta || {}),
+  };
+  return new Agent({
+    streamFn: streamSimple,
+    getApiKey: () => key || "local",
+    toolExecution: "sequential",
+    onPayload: (payload) => {
+      if (config.endpoint.includes(":11434/"))
+        payload.think = !!config.reasoning && options.thinking !== "off";
+      return payload;
+    },
+    initialState: {
+      model,
+      systemPrompt: options.system,
+      thinkingLevel: config.reasoning ? options.thinking || "off" : "off",
+      messages: options.history || [],
+      tools: options.tools || [],
+    },
+    finishTurn: options.finishTurn,
+  });
+}
+export async function complete(config, system, prompt, signal) {
+  const agent = createAgent(config, { system });
+  const abort = () => agent.abort();
+  signal?.throwIfAborted();
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    await agent.prompt(prompt);
+    signal?.throwIfAborted();
+    const msg = agent.state.messages.at(-1);
+    check(
+      msg.role === "assistant" && textOf(msg) && msg.stopReason !== "error",
+      msg.errorMessage || "未收到模型文本",
+    );
+    return textOf(msg);
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}

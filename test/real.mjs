@@ -1,0 +1,40 @@
+import { launch } from "./harness.mjs";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { textOf } from "../server/store.mjs";
+
+const server = await launch({
+  PI_MODELS: process.env.TEST_MODEL || "qwen2.5:7b",
+});
+const { api, wait, root } = server;
+try {
+  const { id } = await api("new", { space: "default" });
+  const expected = readFileSync(join(root, "note.txt"), "utf8");
+  await api("prompt", {
+    id,
+    text: "使用 read 工具读取 note.txt。文件里有一个随机编号，收到工具返回值后直接原样输出这个编号。",
+  });
+  const h = await wait(id);
+  console.log(
+    h.session.status,
+    h.session.error,
+    h.session.steps,
+    h.session.usage,
+  );
+  for (const m of h.messages)
+    console.log(m.role, m.toolName || "", textOf(m).slice(0, 300));
+  assert.equal(h.session.status, "done");
+  assert.ok(
+    h.messages.some(
+      (m) =>
+        m.role === "toolResult" &&
+        m.toolName === "read" &&
+        textOf(m) === expected,
+    ),
+  );
+  assert.ok(textOf(h.messages.at(-1)).includes(expected));
+  assert.ok(h.session.usage > 0);
+} finally {
+  await server.close();
+}

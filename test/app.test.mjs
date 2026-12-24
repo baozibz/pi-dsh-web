@@ -1,0 +1,201 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { launch } from "./harness.mjs";
+import { nextTime } from "../server/engine.mjs";
+
+async function setup(t) {
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    const payload = JSON.parse(body);
+    calls.push(payload);
+    const last = payload.messages.at(-1);
+    const text = Array.isArray(last.content) ? last.content.map(c=>c.text).join('') : last.content
+    const call = last.role === "user" && text === "change";
+    if (text === "wait") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(": wait\n\n");
+      return;
+    }
+    const delta = call
+      ? {
+          role: "assistant",
+          tool_calls: [
+            {
+              index: 0,
+              id: "abc",
+              type: "function",
+              function: {
+                name: "write",
+                arguments: JSON.stringify({
+                  path: "sample.txt",
+                  content: "hello",
+                }),
+              },
+            },
+          ],
+        }
+      : { role: "assistant", content: "model-reply" };
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    for (const [d, finish_reason] of [
+      [delta, null],
+      [{}, call ? "tool_calls" : "stop"],
+    ])
+      res.write(
+        "data: " +
+          JSON.stringify({
+            object: "chat.completion.chunk",
+            id: "fixture",
+            model: "mock",
+            choices: [{ index: 0, delta: d, finish_reason }],
+          }) +
+          "\n\n",
+      );
+    res.end("data: [DONE]\n\n");
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const app = await launch({
+    PI_MODELS: "mock",
+    PI_BASE_URL: "http://127.0.0.1:" + server.address().port + "/v1",
+  });
+  t.after(async () => {
+    await app.close();
+    server.closeAllConnections();
+    server.close();
+  });
+  const { id } = await app.api("new", { space: "default", permission: "ask" });
+  return { ...app, calls, id };
+}
+test("access, model credentials, scoped files and stale edits", async (t) => {
+  const { api, url } = await setup(t);
+  assert.equal((await fetch(url + "/api/state")).status, 401);
+  assert.equal((await fetch(url + "/healthz")).status, 200);
+  assert.ok(!JSON.stringify(await api("state")).includes("PI_API_KEY"));
+  for (const path of ["../demo", "/etc", "a/.git/config", ".env"])
+    await assert.rejects(
+      api("save", { space: "default", path, original: null, text: "a" }),
+    );
+  const space = (
+    await api("space", { name: "demo", path: "demo", create: true })
+  ).id;
+  const file = { space, path: "a.txt", original: null, text: "A" };
+  await api("save", file);
+  await assert.rejects(api("save", file));
+  assert.equal((await api("read", file)).text, "A");
+  assert.deepEqual(await api("find", { space, q: "A" }), ["a.txt:1 A"]);
+  await api("file", { ...file, action: "rename", to: "b.txt" });
+  await api("file", { space, path: "b.txt", action: "delete" });
+  assert.deepEqual(await api("files", { space }), []);
+});
+for (const ok of [false, true])
+  test("Pi write approval " + ok + " + conflict-safe undo", async (t) => {
+    const { api, wait, root, calls, id } = await setup(t);
+    await api("prompt", { id, text: "change" });
+    let r;
+    for (let i = 0; i < 80 && !r; i++) {
+      r = (await api("state")).approvals[0];
+      await delay(40);
+    }
+    assert.match(r?.detail || "", /hello/);
+    const path = join(root, "sample.txt");
+    assert.equal(existsSync(path), false);
+    await api("answer", { id: r.id, ok });
+    const h = await wait(id);
+    assert.equal(h.session.status, "done");
+    assert.equal(h.messages.find((m) => m.role === "toolResult").isError, !ok);
+    assert.equal(calls.length, 2);
+    assert.equal(calls.at(-1).messages.at(-1).role, "tool");
+    assert.equal(existsSync(path), ok);
+    if (ok) {
+      const change = h.changes[0];
+      assert.equal(readFileSync(path, "utf8"), "hello");
+      writeFileSync(path, "manual");
+      await assert.rejects(api("undo", change));
+      writeFileSync(path, "hello");
+      await api("undo", change);
+      assert.equal(existsSync(path), false);
+    }
+  });
+test("read-only planning, idempotent prompt, session fork, search and compact", async (t) => {
+  const { api, id, wait, calls } = await setup(t);
+  await api("update", { id, mode: "plan" });
+  const q = { id, text: "find-this", requestId: "run1" };
+  await api("prompt", q);
+  await wait(id);
+  await api("prompt", q);
+  assert.equal(calls.length, 1);
+  assert.ok(
+    !calls[0].tools.some((t) =>
+      ["write", "bash", "pwsh", "edit", "subagent"].includes(t.function.name),
+    ),
+  );
+  assert.deepEqual(await api("search", { q: "find-this" }), [id]);
+  const copy = await api("fork", { id });
+  await api("compact", { id });
+  assert.equal((await api("history", { id })).session.cut, 2);
+  await api("truncate", { id, index: 0 });
+  assert.equal((await api("history", copy)).messages.length, 2);
+});
+test("cancellation interrupts a stalled model", async (t) => {
+  const { api, id, wait } = await setup(t);
+  await api("prompt", { id, text: "wait" });
+  await delay(250);
+  await api("stop", { id });
+  assert.equal((await wait(id)).session.status, "aborted");
+});
+test("cron and manual task run", async (t) => {
+  const { api } = await setup(t);
+  assert.equal(
+    nextTime({ cron: "0 9 * * *" }, Date.parse("2025-01-01T00:00Z")),
+    Date.parse("2025-01-01T01:00Z"),
+  );
+  const task = await api("task", {
+    name: "heartbeat",
+    model: "mock",
+    space: "default",
+    interval: 5,
+    prompt: "check",
+  });
+  await api("taskAction", { id: task.id, action: "toggle" });
+  await api("taskAction", { id: task.id, action: "run" });
+  let record;
+  for (let i = 0; i < 100; i++) {
+    record = (await api("state")).tasks[0];
+    if (!record.running) break;
+    await delay(60);
+  }
+  assert.equal(record.state, "paused");
+  assert.equal(
+    (await api("history", { id: record.session })).session.status,
+    "done",
+  );
+});
+test("MCP stdio discovery + background jobs", async (t) => {
+  const { api } = await setup(t);
+  const code =
+    "require('readline').createInterface({input:process.stdin}).on('line',s=>{const m=JSON.parse(s); if(m.id)console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{tools:[{name:'ping'}]}}))})";
+  const p = await api("plugin", {
+    name: "demo",
+    type: "mcp",
+    command: process.execPath,
+    args: ["-e", code],
+  });
+  assert.deepEqual(
+    await api("pluginAction", { id: p.id, action: "probe", space: "default" }),
+    ["ping"],
+  );
+  await api("pluginAction", { id: p.id, action: "remove" });
+  const { id } = await api("job", { space: "default", command: "echo PI_JOB" });
+  let j;
+  for (let i = 0; i < 100; i++) {
+    j = (await api("jobs", { space: "default" })).find((x) => x.id === id);
+    if (j.code !== null) break;
+    await delay(60);
+  }
+  assert.match(j.output, /PI_JOB/);
+});

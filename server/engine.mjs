@@ -1,0 +1,643 @@
+import { existsSync } from "node:fs";
+import { CronExpressionParser } from "cron-parser";
+import { createAgent, complete } from "./models.mjs";
+import {
+  uuid,
+  check,
+  required,
+  textOf,
+  read,
+  secure,
+  find,
+  change,
+  applyChange,
+} from "./store.mjs";
+import { Jobs, Mcp } from "./process.mjs";
+
+const str = { type: "string" },
+  flag = { type: "boolean" };
+function tool(
+  name,
+  description,
+  properties,
+  fn,
+  mandatory = Object.keys(properties),
+) {
+  return {
+    name,
+    label: name,
+    description,
+    parameters: {
+      type: "object",
+      properties,
+      required: mandatory,
+      additionalProperties: false,
+    },
+    execute: async (_, args, signal) => {
+      signal?.throwIfAborted();
+      const data = await fn(args, signal);
+      return {
+        content: [
+          {
+            type: "text",
+            text: (typeof data === "string"
+              ? data
+              : JSON.stringify(data ?? "OK")
+            ).slice(0, 30000),
+          },
+        ],
+        details: {},
+      };
+    },
+  };
+}
+export function nextTime(task, now = Date.now()) {
+  if (task.cron)
+    return CronExpressionParser.parse(task.cron, {
+      currentDate: now,
+      tz: task.zone || "Asia/Shanghai",
+    })
+      .next()
+      .getTime();
+  if (task.interval) {
+    check(task.interval >= 1 && task.interval <= 525600, "间隔至少一分钟");
+    return now + task.interval * 60000;
+  }
+  check(task.at > now, "请选择未来时间");
+  return task.at;
+}
+function safeHistory(list) {
+  const ids = new Set(
+    list.filter((m) => m.role === "toolResult").map((m) => m.toolCallId),
+  );
+  return list.filter(
+    (m) =>
+      m.stopReason !== "error" &&
+      m.stopReason !== "aborted" &&
+      !(
+        m.role === "assistant" &&
+        m.content.some((c) => c.type === "toolCall" && !ids.has(c.id))
+      ),
+  );
+}
+export class Engine {
+  active = new Map();
+  jobs = new Jobs();
+  mcp = new Mcp();
+  pending = new Map();
+  constructor(store, emit) {
+    this.db = store;
+    this.emit = emit;
+    for (const s of store.all("sessions"))
+      if (s.status === "running") this.update(s.id, { status: "interrupted" });
+    for (const task of store.all("tasks"))
+      if (task.running)
+        store.put("tasks", {
+          ...task,
+          running: false,
+          error: "上次执行被中断",
+        });
+  }
+  session(id) {
+    return this.db.get("sessions", id);
+  }
+  update(id, attrs) {
+    const obj = this.db.put("sessions", {
+      ...this.session(id),
+      ...attrs,
+      updated: Date.now(),
+    });
+    this.emit("sessions", { id });
+    return obj;
+  }
+  create(args) {
+    this.db.folder(args.space);
+    const model = args.model || this.db.all("models")[0].id;
+    this.db.get("models", model);
+    const s = {
+      id: uuid(),
+      space: args.space,
+      title: (args.title || "新会话").slice(0, 100),
+      updated: Date.now(),
+      model,
+      status: "idle",
+      permission: args.permission === "ask" ? "ask" : "workspace",
+      mode: args.mode === "plan" ? "plan" : "normal",
+      parent: args.parent,
+      thinking: args.thinking || "off",
+      preset: args.preset || "",
+      goal: "",
+      todos: [],
+      usage: 0,
+    };
+    this.db.put("sessions", s);
+    this.emit("sessions", { id: s.id });
+    return s;
+  }
+  saveTask(input) {
+    const old = input.id ? this.db.get("tasks", input.id) : {};
+    check(!old.running, "任务执行中");
+    const t = {
+      ...old,
+      id: old.id || uuid(),
+      name: required(input.name, 120),
+      prompt: required(input.prompt),
+      space: input.space,
+      model: input.model,
+      interval: Number(input.interval) || 0,
+      at: Number(input.at) || 0,
+      cron: input.cron?.trim(),
+      zone: input.zone || "Asia/Shanghai",
+      state: "on",
+    };
+    this.db.folder(t.space);
+    this.db.get("models", t.model);
+    t.next = nextTime(t);
+    this.db.put("tasks", t);
+    this.emit("tasks", {});
+    return t;
+  }
+  async runTask(id, manual = false) {
+    const task = this.db.get("tasks", id);
+    check(!task.running, "任务执行中");
+    const due = task.next <= Date.now();
+    if (!manual && (!due || task.state !== "on")) return;
+    if (due && task.state === "on") {
+      if (task.cron || task.interval) task.next = nextTime(task);
+      else task.state = "ended";
+    }
+    task.running = true;
+    task.last = Date.now();
+    task.error = "";
+    this.db.put("tasks", task);
+    this.emit("tasks", {});
+    try {
+      const session = this.create({
+        ...task,
+        title: task.name,
+        permission: "ask",
+      });
+      task.session = session.id;
+      this.db.put("tasks", task);
+      await this.run(session.id, { text: task.prompt });
+      task.error = this.session(session.id).error || "";
+    } catch (e) {
+      task.error = e.message;
+    } finally {
+      task.running = false;
+      this.db.put("tasks", task);
+      this.emit("tasks", {});
+    }
+  }
+  tick() {
+    for (const t of this.db.all("tasks"))
+      if (t.state === "on" && !t.running && t.next <= Date.now())
+        this.runTask(t.id).catch((e) => console.error(e.message));
+  }
+  ask(s, kind, detail, signal) {
+    const id = uuid();
+    return new Promise((resolve, reject) => {
+      const cancel = () => finish(false);
+      const timer = setTimeout(cancel, 300000);
+      const finish = (ok, answer) => {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        signal?.removeEventListener("abort", cancel);
+        this.emit("approval", { sid: s.id });
+        if (ok) resolve(answer || "已允许");
+        else reject(Error("用户拒绝、取消或等待超时"));
+      };
+      this.pending.set(id, { id, sid: s.id, kind, detail, finish });
+      signal?.addEventListener("abort", cancel, { once: true });
+      this.emit("approval", { sid: s.id });
+      if (signal?.aborted) cancel();
+    });
+  }
+  async tools(s, model) {
+    const root = this.db.folder(s.space),
+      db = this.db;
+    const readOnly = s.mode === "plan" || s.parent;
+    const save = async (path, text, signal) => {
+      const edit = change(root, path, text);
+      if (s.permission === "ask")
+        await this.ask(s, "修改文件", edit.patch, signal);
+      signal?.throwIfAborted();
+      applyChange(root, edit);
+      db.put("changes", { id: uuid(), sid: s.id, time: Date.now(), ...edit });
+      return edit.patch;
+    };
+    const items = [
+      tool(
+        "read",
+        "Read a UTF-8 workspace file by relative path. Use for file questions.",
+        { path: str, offset: { type: "integer" }, limit: { type: "integer" } },
+        ({ path, offset = 1, limit = 500 }) =>
+          read(root, path)
+            .split("\n")
+            .slice(
+              Math.max(0, offset - 1),
+              Math.max(0, offset - 1) + Math.min(limit, 1000),
+            )
+            .join("\n"),
+        ["path"],
+      ),
+      tool(
+        "glob",
+        "List files using a glob such as **/*",
+        { pattern: str },
+        (a) => find(root, a.pattern),
+      ),
+      tool(
+        "grep",
+        "Search files for literal text",
+        { text: str, pattern: str },
+        (a) => find(root, a.pattern, a.text),
+        ["text"],
+      ),
+      tool(
+        "working_directory",
+        "Show workspace name",
+        {},
+        () => db.get("spaces", s.space).name,
+      ),
+      tool(
+        "todo_write",
+        "Set checklist for current session",
+        {
+          items: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { text: str, done: flag },
+              required: ["text", "done"],
+            },
+          },
+        },
+        (a) => this.update(s.id, { todos: a.items }).todos,
+      ),
+      tool(
+        "ask_user_question",
+        "Ask for a missing preference",
+        { question: str },
+        (a, signal) => this.ask(s, "提问", a.question, signal),
+      ),
+      tool(
+        "get_goal",
+        "Get active goal",
+        {},
+        () => this.session(s.id).goal || "none",
+      ),
+      tool("skill", "Read a workspace skill by name", { name: str }, (a) =>
+        read(root, ".agents/skills/" + a.name + "/SKILL.md"),
+      ),
+    ];
+    if (model.vision)
+      items.push({
+        name: "read_image",
+        label: "查看图片",
+        description: "Read a PNG, JPEG or WebP file",
+        parameters: {
+          type: "object",
+          properties: { path: str },
+          required: ["path"],
+        },
+        execute: async (_, a) => {
+          const ext = a.path.toLowerCase().split(".").pop();
+          check(["png", "jpg", "jpeg", "webp"].includes(ext), "图片格式不支持");
+          return {
+            content: [
+              {
+                type: "image",
+                mimeType: "image/" + (ext === "jpg" ? "jpeg" : ext),
+                data: read(root, a.path, true).toString("base64"),
+              },
+            ],
+            details: {},
+          };
+        },
+      });
+    if (!readOnly) {
+      items.push(
+        tool(
+          "write",
+          "Create or overwrite a text file",
+          { path: str, content: str },
+          (a, signal) => save(a.path, a.content, signal),
+        ),
+        tool(
+          "edit",
+          "Replace one unique exact string in a file",
+          { path: str, oldText: str, newText: str },
+          (a, signal) => {
+            const old = read(root, a.path);
+            check(
+              a.oldText && old.split(a.oldText).length === 2,
+              "原文不存在或不唯一",
+            );
+            return save(
+              a.path,
+              old.replace(a.oldText, () => a.newText),
+              signal,
+            );
+          },
+        ),
+        tool(
+          process.platform === "win32" ? "pwsh" : "bash",
+          "Run a command after user approval. Set background to true for long tasks.",
+          { command: str, background: flag },
+          async (a, signal) => {
+            await this.ask(s, "执行命令", a.command, signal);
+            signal?.throwIfAborted();
+            const job = this.jobs.start(
+              root,
+              s.space,
+              a.command,
+              a.background ? undefined : signal,
+            );
+            return a.background ? { job: job.id } : job.promise;
+          },
+          ["command"],
+        ),
+        tool("job_list", "List subprocesses", {}, () =>
+          this.jobs.list(s.space).map(({ output, ...j }) => j),
+        ),
+        tool(
+          "job_output",
+          "Read process output",
+          { id: str },
+          (a) =>
+            this.jobs.list(s.space).find((j) => j.id === a.id)?.output ??
+            "not found",
+        ),
+        tool(
+          "job_kill",
+          "Stop a process with permission",
+          { id: str },
+          async (a, signal) => {
+            await this.ask(s, "终止任务", a.id, signal);
+            this.jobs.stop(a.id, s.space);
+          },
+        ),
+        tool(
+          "update_goal",
+          "Update or clear the current user goal",
+          { goal: str },
+          (a) => this.update(s.id, { goal: a.goal }).goal,
+        ),
+        tool("schedule_list", "List scheduled tasks", {}, () =>
+          db.all("tasks").filter((t) => t.space === s.space),
+        ),
+        tool(
+          "schedule_create",
+          "Schedule a prompt using five-field cron in Asia/Shanghai",
+          { name: str, prompt: str, cron: str },
+          async (a, signal) => {
+            await this.ask(s, "创建自动化任务", JSON.stringify(a), signal);
+            return this.saveTask({ ...a, space: s.space, model: s.model });
+          },
+        ),
+        tool(
+          "web_fetch",
+          "Fetch a web page after explicit approval",
+          { url: str },
+          async (a, signal) => {
+            const url = new URL(a.url);
+            check(
+              ["http:", "https:"].includes(url.protocol) &&
+                !url.username &&
+                !url.password,
+              "地址不可用",
+            );
+            await this.ask(s, "访问网址", url.href, signal);
+            const res = await fetch(url, {
+              signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+              redirect: "error",
+            });
+            check(res.ok, "HTTP " + res.status);
+            let data = "";
+            for await (const part of res.body.pipeThrough(
+              new TextDecoderStream(),
+            )) {
+              data += part;
+              if (data.length > 1000000) break;
+            }
+            return data
+              .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
+              .replace(/<[^>]*>/g, " ")
+              .replace(/\s+/g, " ")
+              .slice(0, 25000);
+          },
+        ),
+        tool("list_agents", "List child sessions", {}, () =>
+          db.all("sessions").filter((a) => a.parent === s.id),
+        ),
+        tool(
+          "subagent",
+          "Delegate a read-only independent task, optionally with history",
+          { prompt: str, fork: flag },
+          async (a, signal) => {
+            const child = this.create({
+              ...s,
+              parent: s.id,
+              title: a.prompt.slice(0, 48),
+              mode: "plan",
+            });
+            if (a.fork) db.replace(child.id, safeHistory(db.history(s.id)));
+            const cancel = () => this.abort(child.id);
+            signal.addEventListener("abort", cancel, { once: true });
+            try {
+              await this.run(child.id, { text: a.prompt });
+              return (
+                textOf(db.history(child.id).at(-1)) ||
+                this.session(child.id).error
+              );
+            } finally {
+              signal.removeEventListener("abort", cancel);
+            }
+          },
+          ["prompt"],
+        ),
+      );
+      for (const p of db
+        .all("plugins")
+        .filter((p) => p.enabled && p.type === "mcp")) {
+        try {
+          const conn = await this.mcp.connect(p, root);
+          for (const t of await conn.ready) {
+            const name = "mcp__" + p.name + "__" + t.name;
+            items.push({
+              name,
+              label: name,
+              description: t.description || t.name,
+              parameters: t.inputSchema,
+              execute: async (_, args, signal) => {
+                await this.ask(
+                  s,
+                  "MCP · " + name,
+                  JSON.stringify(args, null, 2),
+                  signal,
+                );
+                const result = await conn.call(
+                  "tools/call",
+                  { name: t.name, arguments: args },
+                  signal,
+                );
+                const text = textOf(result);
+                check(!result.isError, text || "工具失败");
+                return {
+                  content: [{ type: "text", text: text.slice(0, 30000) }],
+                  details: {},
+                };
+              },
+            });
+          }
+        } catch (e) {
+          this.emit("warning", { message: p.name + " " + e.message });
+        }
+      }
+    }
+    return items;
+  }
+  abort(id) {
+    const run = this.active.get(id);
+    if (run) {
+      run.cancel = true;
+      run.agent?.abort();
+    }
+  }
+  async run(id, input) {
+    const s = this.session(id);
+    const text = required(input.text);
+    if (input.requestId && s.requestId === input.requestId) return;
+    const running = this.active.get(id);
+    if (running) {
+      check(running.agent && !input.images?.length, "正在启动，请稍后再试");
+      const msg = {
+        role: "user",
+        content: [{ type: "text", text }],
+        timestamp: Date.now(),
+      };
+      if (input.steer) running.agent.steer(msg);
+      else running.agent.followUp(msg);
+      this.emit("queued", { sid: id, text });
+      return;
+    }
+    const run = {};
+    this.active.set(id, run);
+    const model = this.db.get("models", s.model);
+    this.update(id, {
+      status: "running",
+      error: "",
+      requestId: input.requestId,
+      title: s.title === "新会话" ? text.split("\n")[0].slice(0, 40) : s.title,
+    });
+    let steps = 0,
+      usage = s.usage || 0;
+    try {
+      const root = this.db.folder(s.space);
+      const prefs = this.db.get("settings", "global", true) || {};
+      const plugins = this.db
+        .all("plugins")
+        .filter((p) => p.enabled && p.type === "prompt")
+        .map((p) => p.content);
+      const rules = existsSync(secure(root, "AGENTS.md"))
+        ? read(root, "AGENTS.md").slice(0, 10000)
+        : "";
+      const system = [
+        "You are Pi, a coding assistant. Answer in the user language. Use tools for files. Never claim an action that was not executed. Paths relative to the workspace.",
+        s.mode === "plan"
+          ? "Read-only planning. Propose steps; do not modify files."
+          : "",
+        prefs.system,
+        s.preset,
+        s.goal ? "Goal: " + s.goal : "",
+        ...plugins,
+        rules,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const history = safeHistory(this.db.history(id).slice(s.cut || 0));
+      if (s.summary)
+        history.unshift({
+          role: "user",
+          content: "前文摘要\n" + s.summary,
+          timestamp: Date.now(),
+        });
+      const tools = await this.tools(s, model);
+      check(!run.cancel, "已停止");
+      const agent = createAgent(model, {
+        system,
+        history,
+        tools,
+        thinking: s.thinking,
+        finishTurn: ({ toolResults }) => {
+          steps++;
+          if (steps >= (prefs.steps || 24)) {
+            if (toolResults.length) run.error = "已达到最大步骤数";
+            return { action: "end" };
+          }
+        },
+      });
+      run.agent = agent;
+      agent.subscribe((e) => {
+        if (e.type === "message_update") {
+          const a = e.assistantMessageEvent;
+          if (["text_delta", "thinking_delta"].includes(a.type)) {
+            const key = a.type === "text_delta" ? "text" : "thinking";
+            run[key] = (run[key] || "") + a.delta;
+            this.emit("delta", { sid: id, key, chunk: a.delta });
+          }
+        }
+        if (e.type === "message_end") {
+          const m = e.message;
+          if (m.role === "assistant") {
+            usage += m.usage?.totalTokens || 0;
+            run.text = "";
+            run.thinking = "";
+            if (m.stopReason === "error")
+              run.error = m.errorMessage || "模型调用失败";
+          }
+          this.db.append(id, m);
+          this.emit("message", { sid: id, message: m });
+        }
+        if (e.type === "tool_execution_start")
+          this.emit("tool", { sid: id, name: e.toolName });
+      });
+      check(!input.images?.length || model.vision, "请选择支持图片的模型");
+      await agent.prompt(text, input.images);
+    } catch (e) {
+      run.error = e.message;
+    } finally {
+      this.active.delete(id);
+      this.update(id, {
+        status: run.cancel ? "aborted" : run.error ? "error" : "done",
+        usage,
+        steps,
+        error: run.cancel ? "" : run.error || "",
+      });
+      this.emit("finished", { sid: id });
+    }
+  }
+  async compact(id) {
+    const s = this.session(id);
+    check(!this.active.has(id), "会话运行中");
+    const list = this.db.history(id);
+    check(list.length, "会话为空");
+    const summary = await complete(
+      this.db.get("models", s.model),
+      "总结对话，保留任务、文件、决策及待办。",
+      [
+        s.summary,
+        ...list.slice(s.cut || 0).map((m) => m.role + ": " + textOf(m)),
+      ]
+        .join("\n")
+        .slice(-36000),
+      AbortSignal.timeout(120000),
+    );
+    check(
+      !this.active.has(id) && this.db.history(id).length === list.length,
+      "会话已变化",
+    );
+    this.update(id, { summary, cut: list.length });
+  }
+}
