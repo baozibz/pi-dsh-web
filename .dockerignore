@@ -5,3 +5,9 @@
 !server/**
 !web/
 !web/**
+web/app.js
+!shared/
+!shared/**
+!tsconfig.json
+!test/
+!test/**

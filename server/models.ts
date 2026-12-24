@@ -1,11 +1,15 @@
+import type { AgentOptions, AgentTool } from "@earendil-works/pi-agent-core";
+import type { Message, Model } from "@earendil-works/pi-ai";
+import type { ModelConfig, Thinking } from "../shared/types.ts";
+import type { Store } from "./store.ts";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
-import { check, required, textOf } from "./store.mjs";
+import { check, required, textOf } from "./store.ts";
 
 const deepseek = await deepseekProvider().getModels();
 const defaults = process.env.PI_MODELS || "qwen2.5:7b";
-export function seedModels(store) {
+export function seedModels(store: Store) {
   if (store.all("models").length) return;
   for (const id of defaults.split(","))
     store.put("models", {
@@ -26,7 +30,10 @@ export function seedModels(store) {
         reasoning: true,
       });
 }
-export function validateModel(input, old) {
+export function validateModel(
+  input: ModelConfig,
+  old?: ModelConfig,
+): ModelConfig {
   const id = required(input.id, 180),
     url = new URL(input.endpoint);
   check(
@@ -61,7 +68,16 @@ export function validateModel(input, old) {
     ...(input.key ? { key: required(input.key, 2048), source: "local" } : {}),
   };
 }
-export function createAgent(config, options) {
+export function createAgent(
+  config: ModelConfig,
+  options: {
+    system: string;
+    history?: Message[];
+    tools?: AgentTool[];
+    thinking?: Thinking;
+    finishTurn?: AgentOptions["finishTurn"];
+  },
+) {
   const meta =
     config.endpoint === "https://api.deepseek.com" &&
     deepseek.find((m) => m.id === config.id);
@@ -71,7 +87,7 @@ export function createAgent(config, options) {
       : config.source === "env"
         ? process.env.PI_API_KEY
         : config.key;
-  const model = {
+  const model: Model<"openai-completions"> = {
     id: config.id,
     name: config.id,
     api: "openai-completions",
@@ -91,12 +107,13 @@ export function createAgent(config, options) {
     ...(meta || {}),
   };
   return new Agent({
-    streamFn: streamSimple,
+    streamFn: (_, context, params) => streamSimple(model, context, params),
     getApiKey: () => key || "local",
     toolExecution: "sequential",
     onPayload: (payload) => {
       if (config.endpoint.includes(":11434/"))
-        payload.think = !!config.reasoning && options.thinking !== "off";
+        (payload as { think: boolean }).think =
+          !!config.reasoning && options.thinking !== "off";
       return payload;
     },
     initialState: {
@@ -109,7 +126,12 @@ export function createAgent(config, options) {
     finishTurn: options.finishTurn,
   });
 }
-export async function complete(config, system, prompt, signal) {
+export async function complete(
+  config: ModelConfig,
+  system: string,
+  prompt: string,
+  signal: AbortSignal,
+) {
   const agent = createAgent(config, { system });
   const abort = () => agent.abort();
   signal?.throwIfAborted();
@@ -120,7 +142,7 @@ export async function complete(config, system, prompt, signal) {
     const msg = agent.state.messages.at(-1);
     check(
       msg.role === "assistant" && textOf(msg) && msg.stopReason !== "error",
-      msg.errorMessage || "未收到模型文本",
+      (msg.role === "assistant" && msg.errorMessage) || "未收到模型文本",
     );
     return textOf(msg);
   } finally {

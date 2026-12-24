@@ -11,7 +11,7 @@ export async function launch(options = {}) {
     token = randomUUID();
   mkdirSync(root);
   writeFileSync(join(root, "note.txt"), "PI-" + randomUUID().slice(0, 8));
-  const child = spawn(process.execPath, ["server/main.mjs"], {
+  const child = spawn(process.execPath, ["server/main.ts"], {
     windowsHide: true,
     env: {
       ...process.env,
@@ -27,14 +27,14 @@ export async function launch(options = {}) {
     },
   });
   child.stderr.pipe(process.stderr);
-  const url = await new Promise((ok, fail) => {
+  const url = await new Promise<string>((ok, fail) => {
     child.stdout.on("data", (d) => {
       const match = String(d).match(/http:\/\/127\.0\.0\.1:\d+/);
       if (match) ok(match[0]);
     });
     child.on("exit", (code) => fail(Error("server exit " + code)));
   });
-  async function api(op, input = {}) {
+  async function api(op: string, input = {}) {
     const res = await fetch(url + "/api/" + op, {
       method: "POST",
       headers: {
@@ -47,7 +47,11 @@ export async function launch(options = {}) {
     if (!res.ok) throw Error(data.error);
     return data;
   }
-  async function wait(id, until = (h) => h.session.status !== "running") {
+  async function wait(
+    id: string,
+    until = (h: import("../shared/types.ts").History) =>
+      h.session.status !== "running",
+  ) {
     for (let n = 0; n < 900; n++) {
       const h = await api("history", { id });
       if (until(h)) return h;
@@ -58,11 +62,12 @@ export async function launch(options = {}) {
   return {
     url,
     root,
+    dir,
     api,
     wait,
     token,
     close: async () => {
-      if (child.exitCode === null) {
+      if (child.exitCode === null && child.signalCode === null) {
         const ended = once(child, "exit");
         child.kill();
         await ended;

@@ -1,23 +1,33 @@
+import type { Server, IncomingMessage } from "node:http";
+import type { Store } from "./store.ts";
+import type { Plugin } from "../shared/types.ts";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createInterface } from "node:readline";
 import { WebSocketServer } from "ws";
 import pty from "@lydell/node-pty";
-import { check, uuid, required } from "./store.mjs";
+import { check, uuid, required } from "./store.ts";
 
 const win = process.platform === "win32";
-const shell = win ? "powershell.exe" : "/bin/bash";
+const shell = win
+  ? process.env.SystemRoot +
+    "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+  : "/bin/bash";
 const init = win ? ["-NoLogo", "-NoProfile"] : [];
 function env() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k]) =>
-      /^(path|systemroot|windir|temp|tmp|userprofile|home|lang|term|comspec|pathext|appdata|localappdata|username|user|programfiles|programdata|psmodulepath)$/i.test(
+      /^(path|systemroot|windir|temp|tmp|userprofile|home|lang|term|comspec|pathext|appdata|localappdata|username|user|programfiles|programdata|programfiles\(x86\)|psmodulepath|systemdrive|os|homedrive|homepath)$/i.test(
         k,
       ),
     ),
   );
 }
-export function terminal(server, verify, store) {
+export function terminal(
+  server: Server,
+  verify: (request: IncomingMessage) => boolean,
+  store: Store,
+) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
   server.on("upgrade", (req, socket, head) => {
     try {
@@ -25,7 +35,7 @@ export function terminal(server, verify, store) {
       check(verify(req) && url.pathname === "/terminal", "未授权");
       const cwd = store.folder(url.searchParams.get("space"));
       sockets.handleUpgrade(req, socket, head, (ws) => {
-        let term;
+        let term: pty.IPty;
         try {
           term = pty.spawn(shell, init, {
             cwd,
@@ -68,7 +78,7 @@ export function terminal(server, verify, store) {
     }
   });
 }
-export async function git(cwd, action) {
+export async function git(cwd: string, action: string) {
   const args =
     action === "diff"
       ? ["diff", "--no-ext-diff", "--no-textconv", "HEAD", "--"]
@@ -90,14 +100,16 @@ export async function git(cwd, action) {
   ).stdout;
 }
 export class Jobs {
+  timeout = 600;
+  outputLimit = 64000;
   items = new Map();
-  list(space) {
+  list(space: string) {
     return [...this.items.values()]
       .filter((j) => j.space === space)
       .map(({ child, promise, ...rest }) => rest)
       .reverse();
   }
-  stop(id, space) {
+  stop(id: string, space: string) {
     const j = this.items.get(id);
     check(j?.space === space, "找不到任务");
     if (j.child && j.code == null) {
@@ -114,7 +126,7 @@ export class Jobs {
         } catch {}
     }
   }
-  start(cwd, space, command, signal) {
+  start(cwd: string, space: string, command: string, signal?: AbortSignal) {
     required(command, 20000);
     check(
       [...this.items.values()].filter((j) => j.child).length < 12,
@@ -128,7 +140,16 @@ export class Jobs {
       detached: !win,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const job = {
+    const job: {
+      id: string;
+      space: string;
+      command: string;
+      child?: typeof child;
+      started: number;
+      output: string;
+      code: number | null;
+      promise?: Promise<{ code: number; output: string }>;
+    } = {
       id,
       space,
       command,
@@ -141,9 +162,12 @@ export class Jobs {
     for (const stream of [child.stdout, child.stderr])
       stream
         .setEncoding("utf8")
-        .on("data", (s) => (job.output = (job.output + s).slice(-64000)));
+        .on(
+          "data",
+          (s) => (job.output = (job.output + s).slice(-this.outputLimit)),
+        );
     const stop = () => this.stop(id, space);
-    const timer = setTimeout(stop, 600000);
+    const timer = setTimeout(stop, this.timeout * 1000);
     signal?.addEventListener("abort", stop, { once: true });
     job.promise = new Promise((resolve) => {
       child.on("error", (e) => (job.output += e.message));
@@ -167,11 +191,11 @@ export class Jobs {
 
 export class Mcp {
   connections = new Map();
-  close(id) {
+  close(id: string) {
     this.connections.get(id)?.kill();
     this.connections.delete(id);
   }
-  async connect(spec, cwd) {
+  async connect(spec: Plugin, cwd: string) {
     const key = spec.id + "@" + cwd;
     if (this.connections.has(key)) return this.connections.get(key);
     const child = spawn(required(spec.command, 1024), spec.args || [], {
@@ -182,10 +206,10 @@ export class Mcp {
     child.stderr.resume();
     const pending = new Map();
     let seq = 0;
-    const send = (msg) =>
+    const send = (msg: object) =>
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
-    const call = (method, params = {}, signal) =>
-      new Promise((resolve, reject) => {
+    const call = (method: string, params = {}, signal?: AbortSignal) =>
+      new Promise<Record<string, any>>((resolve, reject) => {
         const id = ++seq;
         const cancel = () => {
           send({
@@ -198,7 +222,7 @@ export class Mcp {
           cancel,
           method === "tools/call" ? 90000 : 10000,
         );
-        const end = (value, error) => {
+        const end = (value: Record<string, unknown>, error?: string) => {
           clearTimeout(timer);
           signal?.removeEventListener("abort", cancel);
           pending.delete(id);
@@ -209,7 +233,11 @@ export class Mcp {
         signal?.addEventListener("abort", cancel, { once: true });
         send({ id, method, params });
       });
-    const conn = { call, kill: () => child.kill() };
+    const conn: {
+      call: typeof call;
+      kill: () => boolean;
+      ready?: Promise<unknown[]>;
+    } = { call, kill: () => child.kill() };
     this.connections.set(key, conn);
     const cleanup = () => {
       if (this.connections.get(key) === conn) this.connections.delete(key);
@@ -242,7 +270,7 @@ export class Mcp {
       throw e;
     }
   }
-  reset(id) {
+  reset(id: string) {
     for (const key of this.connections.keys())
       if (key.startsWith(id + "@")) this.close(key);
   }

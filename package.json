@@ -7,28 +7,37 @@
     "node": ">=24.9.0"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server/main.mjs",
-    "test": "node --test test/*.test.mjs",
-    "smoke": "node test/browser.mjs",
-    "real": "node test/real.mjs",
-    "format": "prettier --write server web test"
+    "check": "tsc --noEmit",
+    "build": "npm run check && esbuild web/app.ts --bundle --format=esm --target=es2022 --minify --legal-comments=inline --outfile=web/app.js",
+    "prestart": "npm run build",
+    "start": "node --env-file-if-exists=.env server/main.ts",
+    "test": "node --test test/*.test.ts",
+    "presmoke": "npm run build",
+    "smoke": "node test/browser.ts",
+    "real": "node test/real.ts",
+    "format": "prettier --write server shared web/app.ts web/index.html web/styles.css test"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",
     "@earendil-works/pi-ai": "1.11.0",
     "@lydell/node-pty": "^1.1.0",
-    "@xterm/xterm": "^6.0.0",
     "@xterm/addon-fit": "^0.11.0",
-    "ws": "^8.18.3",
+    "@xterm/xterm": "^6.0.0",
+    "cron-parser": "^5.4.0",
     "diff": "^8.0.3",
     "dompurify": "^3.3.1",
-    "marked": "^17.0.1",
+    "fflate": "^0.8.2",
     "lucide": "^0.562.0",
+    "marked": "^17.0.1",
     "minimatch": "^10.2.4",
-    "cron-parser": "^5.4.0"
+    "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.27.3",
     "playwright-core": "1.66.1",
-    "prettier": "^3.7.4"
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3"
   }
 }

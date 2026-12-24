@@ -4,18 +4,23 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { launch } from "./harness.mjs";
-import { nextTime } from "../server/engine.mjs";
+import { launch } from "./harness.ts";
+import { nextTime } from "../server/engine.ts";
 
-async function setup(t) {
-  const calls = [];
+async function setup(t: import("node:test").TestContext) {
+  const calls: {
+    messages: Record<string, any>[];
+    tools: { function: { name: string } }[];
+  }[] = [];
   const server = createServer(async (req, res) => {
     let body = "";
     for await (const part of req) body += part;
     const payload = JSON.parse(body);
     calls.push(payload);
     const last = payload.messages.at(-1);
-    const text = Array.isArray(last.content) ? last.content.map(c=>c.text).join('') : last.content
+    const text = Array.isArray(last.content)
+      ? last.content.map((c: { text: string }) => c.text).join("")
+      : last.content;
     const call = last.role === "user" && text === "change";
     if (text === "wait") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -58,10 +63,13 @@ async function setup(t) {
       );
     res.end("data: [DONE]\n\n");
   });
-  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const app = await launch({
     PI_MODELS: "mock",
-    PI_BASE_URL: "http://127.0.0.1:" + server.address().port + "/v1",
+    PI_BASE_URL:
+      "http://127.0.0.1:" +
+      (server.address() as import("node:net").AddressInfo).port +
+      "/v1",
   });
   t.after(async () => {
     await app.close();
@@ -83,7 +91,12 @@ test("access, model credentials, scoped files and stale edits", async (t) => {
   const space = (
     await api("space", { name: "demo", path: "demo", create: true })
   ).id;
-  const file = { space, path: "a.txt", original: null, text: "A" };
+  const file = {
+    space,
+    path: "a.txt",
+    original: null as string | null,
+    text: "A",
+  };
   await api("save", file);
   await assert.rejects(api("save", file));
   assert.equal((await api("read", file)).text, "A");
@@ -107,7 +120,10 @@ for (const ok of [false, true])
     await api("answer", { id: r.id, ok });
     const h = await wait(id);
     assert.equal(h.session.status, "done");
-    assert.equal(h.messages.find((m) => m.role === "toolResult").isError, !ok);
+    assert.equal(
+      h.messages.find((m: { role: string }) => m.role === "toolResult").isError,
+      !ok,
+    );
     assert.equal(calls.length, 2);
     assert.equal(calls.at(-1).messages.at(-1).role, "tool");
     assert.equal(existsSync(path), ok);
@@ -175,6 +191,62 @@ test("cron and manual task run", async (t) => {
     "done",
   );
 });
+test("workflow handoff persists results and isolates children", async (t) => {
+  const { api, id, wait, calls } = await setup(t);
+  await api("workflow", { id, steps: ["prepare", "review"] });
+  const { session } = await wait(id);
+  assert.equal(session.status, "done");
+  assert.equal(session.workflow.outputs.length, 2);
+  assert.match(JSON.stringify(calls[1].messages.at(-1)), /model-reply/);
+  const child = session.workflow.outputs[1].id;
+  const h = await api("history", { id: child });
+  assert.equal(h.session.parent, id);
+  assert.equal(h.session.mode, "plan");
+  await assert.rejects(api("child", { id: child, text: "nest" }));
+  assert.ok(!calls[1].tools.some((t) => t.function.name === "write"));
+});
+test("checklist, model key isolation and session recovery", async (t) => {
+  const { api, id } = await setup(t);
+  const copy = await api("new", {
+    space: "default",
+    goal: "build",
+    todos: [{ text: "test", done: false }],
+  });
+  assert.equal((await api("history", copy)).session.goal, "build");
+  await api("model", {
+    id: "secure",
+    endpoint: "https://example.org/v1",
+    key: "test-value-not-for-ui",
+  });
+  assert.ok(
+    !JSON.stringify(await api("state")).includes("test-value-not-for-ui"),
+  );
+  await api("model", { id: "secure", endpoint: "https://example.com/v1" });
+  assert.equal(
+    (await api("state")).models.find((m: { id: string }) => m.id === "secure")
+      .secured,
+    false,
+  );
+  await api("update", { id, archived: true, pin: true });
+  assert.equal((await api("history", { id })).session.archived, true);
+});
+test("restart keeps session history, models and workspace", async (t) => {
+  const app = await setup(t);
+  const { id } = app;
+  await app.api("prompt", { id, text: "recover" });
+  await app.wait(id);
+  await app.close();
+  const next = await launch({
+    PI_DATA: join(app.dir, "data"),
+    PI_WORKSPACE: app.root,
+  });
+  t.after(() => next.close());
+  const h = await next.api("history", { id });
+  assert.equal(h.messages.at(-1).content[0].text, "model-reply");
+  assert.equal(h.session.model, "mock");
+  const file = await next.api("read", { space: "default", path: "note.txt" });
+  assert.equal(file.text, readFileSync(join(app.root, "note.txt"), "utf8"));
+});
 test("MCP stdio discovery + background jobs", async (t) => {
   const { api } = await setup(t);
   const code =
@@ -193,7 +265,9 @@ test("MCP stdio discovery + background jobs", async (t) => {
   const { id } = await api("job", { space: "default", command: "echo PI_JOB" });
   let j;
   for (let i = 0; i < 100; i++) {
-    j = (await api("jobs", { space: "default" })).find((x) => x.id === id);
+    j = (await api("jobs", { space: "default" })).find(
+      (x: { id: string }) => x.id === id,
+    );
     if (j.code !== null) break;
     await delay(60);
   }

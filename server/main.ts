@@ -1,3 +1,6 @@
+import type { IncomingMessage } from "node:http";
+import type { Plugin, State, Session } from "../shared/types.ts";
+import type { ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, mkdirSync, existsSync, statSync } from "node:fs";
@@ -16,10 +19,11 @@ import {
   manage,
   find,
   textOf,
-} from "./store.mjs";
-import { Engine, nextTime } from "./engine.mjs";
-import { seedModels, validateModel, complete } from "./models.mjs";
-import { terminal, git } from "./process.mjs";
+} from "./store.ts";
+import { Engine, nextTime } from "./engine.ts";
+import { conversation } from "./import.ts";
+import { seedModels, validateModel, complete } from "./models.ts";
+import { terminal, git } from "./process.ts";
 
 const base = fileURLToPath(new URL("../", import.meta.url));
 const db = new Store(
@@ -27,8 +31,8 @@ const db = new Store(
   resolve(process.env.PI_WORKSPACE || ".workspace"),
 );
 seedModels(db);
-const clients = new Set();
-function emit(event, data) {
+const clients = new Set<ServerResponse>();
+function emit(event: string, data: unknown) {
   const line = "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
   for (const res of clients) res.write(line);
 }
@@ -40,14 +44,14 @@ check(
   "非本机监听要求显式设置至少 16 字符的 PI_TOKEN",
 );
 const sessionKey = randomBytes(32).toString("hex");
-function equal(a, b) {
+function equal(a: unknown, b: string) {
   return (
     typeof a === "string" &&
     Buffer.byteLength(a) === Buffer.byteLength(b) &&
     timingSafeEqual(Buffer.from(a), Buffer.from(b))
   );
 }
-function verify(req) {
+function verify(req: IncomingMessage) {
   return (
     (!req.headers.origin ||
       new URL(req.headers.origin).host === req.headers.host) &&
@@ -55,15 +59,10 @@ function verify(req) {
       req.headers.cookie?.split(/;\s*/).includes("pi_web=" + sessionKey))
   );
 }
-const vendor = {
-  "icons.js": "lucide/dist/umd/lucide.min.js",
-  "marked.js": "marked/lib/marked.umd.js",
-  "purify.js": "dompurify/dist/purify.min.js",
-  "xterm.js": "@xterm/xterm/lib/xterm.js",
-  "fit.js": "@xterm/addon-fit/lib/addon-fit.js",
+const vendor: Record<string, string> = {
   "xterm.css": "@xterm/xterm/css/xterm.css",
 };
-function staticFile(path, res) {
+function staticFile(path: string, res: ServerResponse) {
   const name = path === "/" ? "index.html" : path.slice(1);
   check(/^[\w-]+\.(html|js|css|svg)$/.test(name), "404");
   const data = readFileSync(
@@ -82,8 +81,8 @@ function staticFile(path, res) {
   );
   res.end(data);
 }
-const getSession = (id) => db.get("sessions", id);
-function snapshot() {
+const getSession = (id: string) => db.get("sessions", id);
+function snapshot(): State {
   return {
     spaces: db.all("spaces"),
     sessions: db
@@ -99,8 +98,8 @@ function snapshot() {
     approvals: [...engine.pending.values()].map(({ finish, ...item }) => item),
   };
 }
-const askIdle = (id) => check(!engine.active.has(id), "会话运行中");
-async function api(op, a) {
+const askIdle = (id: string) => check(!engine.active.has(id), "会话运行中");
+async function api(op: string, a: Record<string, any>) {
   const { id, space, path } = a;
   const root = () => db.folder(space);
   switch (op) {
@@ -121,10 +120,57 @@ async function api(op, a) {
     }
     case "search":
       return db.search(required(a.q, 500));
+    case "skills": {
+      const dir = ".agents/skills";
+      if (!existsSync(secure(root(), dir))) return [];
+      return list(root(), dir)
+        .filter(
+          (x) => x.dir && existsSync(secure(root(), x.path + "/SKILL.md")),
+        )
+        .map((x) => x.name);
+    }
+    case "child": {
+      const parent = getSession(id);
+      check(!parent.parent, "不支持嵌套委派");
+      const child = engine.childSession(
+        parent,
+        required(a.text),
+        a.fork,
+        a.model || parent.model,
+      );
+      engine
+        .run(child.id, { text: a.text })
+        .catch((e) => emit("warning", { message: e.message }));
+      return child;
+    }
+    case "workflow": {
+      const s = getSession(id);
+      check(!s.parent && s.mode !== "plan", "请在标准主会话执行");
+      askIdle(id);
+      const steps = a.steps;
+      check(
+        Array.isArray(steps) && steps.length && steps.length <= 6,
+        "需要 1 至 6 个步骤",
+      );
+      steps.forEach((step) => required(step, 2000));
+      return engine.startWorkflow(s, steps);
+    }
     case "new":
-      return engine.create(a);
+      return engine.create({ ...a, space });
+    case "import": {
+      check(
+        Array.isArray(a.files) && a.files.length > 0 && a.files.length <= 250,
+        "一次可导入 1 至 250 个会话",
+      );
+      const imports = a.files.map((file) => conversation(file, a.model));
+      return imports.map(({ title, messages }) => {
+        const s = engine.create({ title, space, model: a.model });
+        db.replace(s.id, messages);
+        return s.id;
+      });
+    }
     case "update": {
-      const attrs = {};
+      const attrs: Partial<Session> = {};
       for (const key of [
         "title",
         "pin",
@@ -137,7 +183,7 @@ async function api(op, a) {
         "thinking",
         "todos",
       ])
-        if (Object.hasOwn(a, key)) attrs[key] = a[key];
+        if (Object.hasOwn(a, key)) Object.assign(attrs, { [key]: a[key] });
       if ("title" in attrs) attrs.title = required(attrs.title, 120);
       if ("model" in attrs) db.get("models", attrs.model);
       if ("mode" in attrs)
@@ -199,8 +245,16 @@ async function api(op, a) {
             )),
         "附件格式不支持",
       );
-      if (engine.active.has(id)) return engine.run(id, a);
-      engine.run(id, a).catch((e) => emit("warning", { message: e.message }));
+      const prompt = {
+        text: a.text,
+        images: a.images,
+        steer: a.steer,
+        requestId: a.requestId,
+      };
+      if (engine.active.has(id)) return engine.run(id, prompt);
+      engine
+        .run(id, prompt)
+        .catch((e) => emit("warning", { message: e.message }));
       return { accepted: true };
     }
     case "stop":
@@ -251,7 +305,7 @@ async function api(op, a) {
     case "files":
       return list(root(), path);
     case "find":
-      return find(root(), a.pattern || "**/*", a.q);
+      return find(root(), a.pattern || "**/*", a.q, a.filename);
     case "read":
       return { text: read(root(), path) };
     case "image":
@@ -294,7 +348,21 @@ async function api(op, a) {
     }
     case "plugin": {
       const name = required(a.name, 50);
-      const p = { id: id || uuid(), name, type: a.type, enabled: !!a.enabled };
+      const p: Plugin = {
+        id: id || uuid(),
+        name,
+        type: a.type,
+        enabled: !!a.enabled,
+      };
+      check(
+        !db
+          .all("plugins")
+          .some(
+            (old) =>
+              old.id !== p.id && old.name === name && old.type === p.type,
+          ),
+        "同类插件已存在",
+      );
       if (p.type === "mcp") {
         check(
           /^[a-zA-Z0-9_-]+$/.test(name) &&
@@ -319,14 +387,17 @@ async function api(op, a) {
       if (a.action === "remove") db.del("plugins", id);
       else if (a.action === "probe")
         return (await (await engine.mcp.connect(p, root())).ready).map(
-          (t) => t.name,
+          (t: { name: string }) => t.name,
         );
       else db.put("plugins", { ...p, enabled: !p.enabled });
       emit("refresh", {});
       return;
     }
     case "model": {
-      const model = validateModel(a, db.get("models", a.id, true));
+      const model = validateModel(
+        { ...a, id, endpoint: a.endpoint, context: a.context },
+        db.get("models", a.id, true),
+      );
       db.put("models", model);
       emit("refresh", {});
       return;
@@ -354,6 +425,19 @@ async function api(op, a) {
       };
     case "settings": {
       const steps = Number(a.steps);
+      const timeout = Number(a.timeout || 600),
+        outputLimit = Number(a.outputLimit || 64000);
+      check(
+        Number.isInteger(timeout) && timeout >= 1 && timeout <= 3600,
+        "超时范围 1–3600 秒",
+      );
+      check(
+        Number.isInteger(outputLimit) &&
+          outputLimit >= 1024 &&
+          outputLimit <= 500000,
+        "输出范围 1024–500000 字符",
+      );
+      if (a.subModel) db.get("models", a.subModel);
       check(
         Number.isInteger(steps) && steps > 0 && steps <= 100,
         "步骤范围 1-100",
@@ -361,8 +445,14 @@ async function api(op, a) {
       db.put("settings", {
         id: "global",
         system: String(a.system || "").slice(0, 12000),
+        timeout,
+        outputLimit,
+        subModel: a.subModel || "",
+        mask: !!a.mask,
         steps,
       });
+      engine.jobs.timeout = timeout;
+      engine.jobs.outputLimit = outputLimit;
       emit("refresh", {});
       return;
     }
@@ -374,7 +464,7 @@ const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src blob: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -441,7 +531,7 @@ server.listen(Number(process.env.PORT ?? 8787), host, () => {
     "Pi Web http://" +
       host +
       ":" +
-      server.address().port +
+      (server.address() as import("node:net").AddressInfo).port +
       "/" +
       (process.env.PI_TOKEN ? "" : "#token=" + token),
   );

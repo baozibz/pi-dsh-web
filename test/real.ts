@@ -1,8 +1,8 @@
-import { launch } from "./harness.mjs";
+import { launch } from "./harness.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { textOf } from "../server/store.mjs";
+import { textOf } from "../server/store.ts";
 
 const server = await launch({
   PI_MODELS: process.env.TEST_MODEL || "qwen2.5:7b",
@@ -27,7 +27,7 @@ try {
   assert.equal(h.session.status, "done");
   assert.ok(
     h.messages.some(
-      (m) =>
+      (m: { role: string; toolName: string; content: string }) =>
         m.role === "toolResult" &&
         m.toolName === "read" &&
         textOf(m) === expected,

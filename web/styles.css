@@ -1,6 +1,29 @@
 * {
   box-sizing: border-box;
 }
+.preview {
+  line-height: 1.8;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: calc(100dvh - 150px);
+  padding: 12px 4px;
+}
+.preview table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  margin-bottom: 1em;
+}
+.preview p,
+.preview h3 {
+  margin: 0 0 12px;
+}
+#tools iframe {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+  height: calc(100dvh - 180px);
+  margin-top: 8px;
+}
 :root {
   --bg: #fff;
   --side: #f8f9fa;

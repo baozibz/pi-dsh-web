@@ -1,12 +1,12 @@
 import { chromium } from "playwright-core";
-import { launch } from "./harness.mjs";
+import { launch } from "./harness.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 const server = await launch({
   PI_MODELS: process.env.TEST_MODEL || "qwen3:8b",
 });
-let browser;
+let browser: import("playwright-core").Browser;
 try {
   mkdirSync("test-results", { recursive: true });
   browser = await chromium.launch({
@@ -14,7 +14,7 @@ try {
   });
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   p.setDefaultTimeout(6000);
-  const errors = [];
+  const errors: string[] = [];
   p.on("pageerror", (e) => {
     console.log("pageerror", e.message);
     errors.push(e.message);
@@ -24,9 +24,9 @@ try {
   });
   await p.goto(server.url + "/#token=" + server.token);
   await p.waitForTimeout(750);
-  const shot = async (name) =>
+  const shot = async (name: string) =>
     p.screenshot({ path: "test-results/" + name + ".png" });
-  const click = (act, parent = "") =>
+  const click = (act: string, parent = "") =>
     p
       .locator(parent + ' [data-act="' + act + '"]:visible')
       .first()
@@ -34,7 +34,9 @@ try {
   await shot("home");
   console.log((await p.locator("body").innerText()).slice(0, 240));
   await click("plugins");
-  await click("pluginFilter", "#page");
+  await p.click('#page [data-id="discover"]');
+  await click("install", "#page");
+  await p.getByText("已安装", { exact: true }).last().waitFor();
   await shot("plugins");
   await click("tasks");
   await shot("tasks");
@@ -55,6 +57,12 @@ try {
   await p.keyboard.press("Enter");
   await p.waitForTimeout(900);
   await shot("terminal");
+  await p.waitForFunction(
+    () =>
+      document
+        .querySelector<HTMLElement>(".xterm-rows")
+        .innerText.match(/PI_TERM_OK/g)?.length >= 2,
+  );
   await click("drawer", "#tabs");
   const expected = readFileSync(join(server.root, "note.txt"), "utf8");
   await p.fill(
@@ -64,8 +72,8 @@ try {
   await p.click("#send");
   await p.waitForFunction(
     () =>
-      document.querySelector(".assistant .markdown")?.innerText.length > 0 ||
-      document.querySelector("#run .danger"),
+      document.querySelector<HTMLElement>(".assistant .markdown")?.innerText
+        .length > 0 || document.querySelector("#run .danger"),
     null,
     { timeout: 180000 },
   );
@@ -86,6 +94,9 @@ try {
   );
   await click("trace");
   await shot("trace");
+  await click("agents");
+  await p.getByText("运行工作流", { exact: true }).waitFor();
+  await p.keyboard.press("Escape");
   await p.setViewportSize({ width: 390, height: 844 });
   await p.reload();
   await p.locator(".assistant .markdown").last().waitFor();

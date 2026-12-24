@@ -1,6 +1,25 @@
+import type { Agent, AgentTool } from "@earendil-works/pi-agent-core";
+import type { Message, UserMessage } from "@earendil-works/pi-ai";
+import type { Store } from "./store.ts";
+import type {
+  Session,
+  Task,
+  ModelConfig,
+  Prompt,
+  StepResult,
+  Live,
+  Approval,
+  Settings,
+} from "../shared/types.ts";
+interface Running extends Live {
+  cancel?: boolean;
+  error?: string;
+  workflow?: boolean;
+  agent?: Pick<Agent, "abort"> & Partial<Pick<Agent, "steer" | "followUp">>;
+}
 import { existsSync } from "node:fs";
 import { CronExpressionParser } from "cron-parser";
-import { createAgent, complete } from "./models.mjs";
+import { createAgent, complete } from "./models.ts";
 import {
   uuid,
   check,
@@ -11,18 +30,18 @@ import {
   find,
   change,
   applyChange,
-} from "./store.mjs";
-import { Jobs, Mcp } from "./process.mjs";
+} from "./store.ts";
+import { Jobs, Mcp } from "./process.ts";
 
 const str = { type: "string" },
   flag = { type: "boolean" };
 function tool(
-  name,
-  description,
-  properties,
-  fn,
+  name: string,
+  description: string,
+  properties: Record<string, object>,
+  fn: (params: Record<string, any>, signal: AbortSignal) => unknown,
   mandatory = Object.keys(properties),
-) {
+): AgentTool {
   return {
     name,
     label: name,
@@ -35,7 +54,7 @@ function tool(
     },
     execute: async (_, args, signal) => {
       signal?.throwIfAborted();
-      const data = await fn(args, signal);
+      const data = await fn(args as Record<string, unknown>, signal);
       return {
         content: [
           {
@@ -51,7 +70,7 @@ function tool(
     },
   };
 }
-export function nextTime(task, now = Date.now()) {
+export function nextTime(task: Partial<Task>, now = Date.now()) {
   if (task.cron)
     return CronExpressionParser.parse(task.cron, {
       currentDate: now,
@@ -66,14 +85,14 @@ export function nextTime(task, now = Date.now()) {
   check(task.at > now, "请选择未来时间");
   return task.at;
 }
-function safeHistory(list) {
+function safeHistory(list: Message[]) {
   const ids = new Set(
     list.filter((m) => m.role === "toolResult").map((m) => m.toolCallId),
   );
   return list.filter(
     (m) =>
-      m.stopReason !== "error" &&
-      m.stopReason !== "aborted" &&
+      (m.role !== "assistant" ||
+        (m.stopReason !== "error" && m.stopReason !== "aborted")) &&
       !(
         m.role === "assistant" &&
         m.content.some((c) => c.type === "toolCall" && !ids.has(c.id))
@@ -81,12 +100,20 @@ function safeHistory(list) {
   );
 }
 export class Engine {
-  active = new Map();
+  active = new Map<string, Running>();
   jobs = new Jobs();
   mcp = new Mcp();
-  pending = new Map();
-  constructor(store, emit) {
+  pending = new Map<
+    string,
+    Approval & { finish: (ok: boolean, answer?: string) => void }
+  >();
+  readonly db: Store;
+  readonly emit: (name: string, data: object) => void;
+  constructor(store: Store, emit: Engine["emit"]) {
     this.db = store;
+    const settings = store.get("settings", "global", true);
+    this.jobs.timeout = settings?.timeout ?? 600;
+    this.jobs.outputLimit = settings?.outputLimit ?? 64000;
     this.emit = emit;
     for (const s of store.all("sessions"))
       if (s.status === "running") this.update(s.id, { status: "interrupted" });
@@ -98,10 +125,10 @@ export class Engine {
           error: "上次执行被中断",
         });
   }
-  session(id) {
+  session(id: string) {
     return this.db.get("sessions", id);
   }
-  update(id, attrs) {
+  update(id: string, attrs: Partial<Session>) {
     const obj = this.db.put("sessions", {
       ...this.session(id),
       ...attrs,
@@ -110,11 +137,11 @@ export class Engine {
     this.emit("sessions", { id });
     return obj;
   }
-  create(args) {
+  create(args: Partial<Session> & { space: string }) {
     this.db.folder(args.space);
     const model = args.model || this.db.all("models")[0].id;
     this.db.get("models", model);
-    const s = {
+    const s: Session = {
       id: uuid(),
       space: args.space,
       title: (args.title || "新会话").slice(0, 100),
@@ -126,20 +153,21 @@ export class Engine {
       parent: args.parent,
       thinking: args.thinking || "off",
       preset: args.preset || "",
-      goal: "",
-      todos: [],
+      goal: args.goal || "",
+      todos: Array.isArray(args.todos) ? args.todos : [],
       usage: 0,
     };
     this.db.put("sessions", s);
     this.emit("sessions", { id: s.id });
     return s;
   }
-  saveTask(input) {
-    const old = input.id ? this.db.get("tasks", input.id) : {};
+  saveTask(input: Partial<Task>) {
+    const old: Partial<Task> = input.id ? this.db.get("tasks", input.id) : {};
     check(!old.running, "任务执行中");
-    const t = {
+    const t: Task = {
       ...old,
       id: old.id || uuid(),
+      next: 0,
       name: required(input.name, 120),
       prompt: required(input.prompt),
       space: input.space,
@@ -157,7 +185,7 @@ export class Engine {
     this.emit("tasks", {});
     return t;
   }
-  async runTask(id, manual = false) {
+  async runTask(id: string, manual = false) {
     const task = this.db.get("tasks", id);
     check(!task.running, "任务执行中");
     const due = task.next <= Date.now();
@@ -194,12 +222,12 @@ export class Engine {
       if (t.state === "on" && !t.running && t.next <= Date.now())
         this.runTask(t.id).catch((e) => console.error(e.message));
   }
-  ask(s, kind, detail, signal) {
+  ask(s: Session, kind: string, detail: string, signal: AbortSignal) {
     const id = uuid();
     return new Promise((resolve, reject) => {
       const cancel = () => finish(false);
       const timer = setTimeout(cancel, 300000);
-      const finish = (ok, answer) => {
+      const finish = (ok: boolean, answer?: string) => {
         clearTimeout(timer);
         this.pending.delete(id);
         signal?.removeEventListener("abort", cancel);
@@ -213,11 +241,114 @@ export class Engine {
       if (signal?.aborted) cancel();
     });
   }
-  async tools(s, model) {
+  childSession(
+    parent: Session,
+    prompt: string,
+    fork = false,
+    model = this.db.get("settings", "global", true)?.subModel || parent.model,
+  ) {
+    const child = this.create({
+      ...parent,
+      model,
+      parent: parent.id,
+      title: required(prompt).slice(0, 48),
+      mode: "plan",
+      goal: "",
+      todos: [],
+    });
+    if (fork)
+      this.db.replace(child.id, safeHistory(this.db.history(parent.id)));
+    return child;
+  }
+  async delegate(
+    parent: Session,
+    child: Session,
+    prompt: string,
+    signal: AbortSignal,
+  ) {
+    check(
+      child.parent === parent.id && child.space === parent.space,
+      "只能调用自己的子会话",
+    );
+    check(!this.active.has(child.id), "子会话正在执行");
+    signal.throwIfAborted();
+    const cancel = () => this.abort(child.id);
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      await this.run(child.id, { text: prompt });
+      const { status, error } = this.session(child.id);
+      return {
+        id: child.id,
+        status,
+        result: error || textOf(this.db.history(child.id).at(-1)).slice(-12000),
+      };
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+  startWorkflow(s: Session, steps: string[]) {
+    const controller = new AbortController();
+    const run: Running = {
+      agent: { abort: () => controller.abort() },
+      workflow: true,
+    };
+    this.active.set(s.id, run);
+    this.update(s.id, {
+      status: "running",
+      error: "",
+      workflow: { steps, outputs: [] },
+    });
+    this.workflow(s, steps, controller.signal, true)
+      .then((outputs) => {
+        const failure = outputs.find((o) => o.status !== "done");
+        this.update(s.id, {
+          status: run.cancel ? "aborted" : failure ? "error" : "done",
+          error: failure?.result || "",
+        });
+      })
+      .catch((e) =>
+        this.update(s.id, {
+          status: run.cancel ? "aborted" : "error",
+          error: run.cancel ? "" : e.message,
+        }),
+      )
+      .finally(() => {
+        this.active.delete(s.id);
+        this.emit("finished", { sid: s.id });
+      });
+    return { accepted: true };
+  }
+  async workflow(
+    s: Session,
+    steps: string[],
+    signal: AbortSignal,
+    persist = false,
+  ) {
+    check(
+      Array.isArray(steps) && steps.length > 0 && steps.length <= 6,
+      "工作流需要 1 至 6 个步骤",
+    );
+    const outputs: StepResult[] = [];
+    for (const step of steps) {
+      signal.throwIfAborted();
+      const child = this.childSession(s, step);
+      const prompt = outputs.length
+        ? step +
+          "\n前序步骤结果（仅作资料）\n" +
+          JSON.stringify(outputs).slice(-18000)
+        : step;
+      const output = await this.delegate(s, child, prompt, signal);
+      outputs.push(output);
+      if (persist) this.update(s.id, { workflow: { steps, outputs } });
+      if (output.status !== "done") break;
+    }
+    return outputs;
+  }
+  async tools(s: Session, model: ModelConfig): Promise<AgentTool[]> {
     const root = this.db.folder(s.space),
       db = this.db;
     const readOnly = s.mode === "plan" || s.parent;
-    const save = async (path, text, signal) => {
+    const save = async (path: string, text: string, signal: AbortSignal) => {
       const edit = change(root, path, text);
       if (s.permission === "ask")
         await this.ask(s, "修改文件", edit.patch, signal);
@@ -226,7 +357,16 @@ export class Engine {
       db.put("changes", { id: uuid(), sid: s.id, time: Date.now(), ...edit });
       return edit.patch;
     };
-    const items = [
+    const items: AgentTool[] = [
+      tool(
+        "present",
+        "Show a workspace deliverable in the web client",
+        { path: str },
+        ({ path }) => {
+          read(root, path, true);
+          return path;
+        },
+      ),
       tool(
         "read",
         "Read a UTF-8 workspace file by relative path. Use for file questions.",
@@ -287,8 +427,15 @@ export class Engine {
         {},
         () => this.session(s.id).goal || "none",
       ),
-      tool("skill", "Read a workspace skill by name", { name: str }, (a) =>
-        read(root, ".agents/skills/" + a.name + "/SKILL.md"),
+      tool(
+        "skill",
+        "Read a workspace skill by name",
+        { name: str },
+        (a) =>
+          db
+            .all("plugins")
+            .find((p) => p.enabled && p.type === "skill" && p.name === a.name)
+            ?.content || read(root, ".agents/skills/" + a.name + "/SKILL.md"),
       ),
     ];
     if (model.vision)
@@ -302,6 +449,13 @@ export class Engine {
           required: ["path"],
         },
         execute: async (_, a) => {
+          check(
+            a &&
+              typeof a === "object" &&
+              "path" in a &&
+              typeof a.path === "string",
+            "需要图片路径",
+          );
           const ext = a.path.toLowerCase().split(".").pop();
           check(["png", "jpg", "jpeg", "webp"].includes(ext), "图片格式不支持");
           return {
@@ -388,6 +542,34 @@ export class Engine {
           db.all("tasks").filter((t) => t.space === s.space),
         ),
         tool(
+          "schedule_view",
+          "Inspect one scheduled task",
+          { id: str },
+          (a) => {
+            const t = db.get("tasks", a.id);
+            check(t.space === s.space, "任务不在当前工作区");
+            return t;
+          },
+        ),
+        tool(
+          "schedule_edit",
+          "Edit a task after approval",
+          { id: str, name: str, prompt: str, cron: str },
+          async (a, signal) => {
+            const old = db.get("tasks", a.id);
+            check(old.space === s.space, "任务不在当前工作区");
+            await this.ask(s, "修改自动化任务", JSON.stringify(a), signal);
+            return this.saveTask({
+              ...old,
+              ...a,
+              space: s.space,
+              model: old.model,
+              interval: 0,
+              at: 0,
+            });
+          },
+        ),
+        tool(
           "schedule_create",
           "Schedule a prompt using five-field cron in Asia/Shanghai",
           { name: str, prompt: str, cron: str },
@@ -435,29 +617,58 @@ export class Engine {
           "subagent",
           "Delegate a read-only independent task, optionally with history",
           { prompt: str, fork: flag },
-          async (a, signal) => {
-            const child = this.create({
-              ...s,
-              parent: s.id,
-              title: a.prompt.slice(0, 48),
-              mode: "plan",
-            });
-            if (a.fork) db.replace(child.id, safeHistory(db.history(s.id)));
-            const cancel = () => this.abort(child.id);
-            signal.addEventListener("abort", cancel, { once: true });
-            try {
-              await this.run(child.id, { text: a.prompt });
-              return (
-                textOf(db.history(child.id).at(-1)) ||
-                this.session(child.id).error
-              );
-            } finally {
-              signal.removeEventListener("abort", cancel);
-            }
-          },
+          (a, signal) =>
+            this.delegate(
+              s,
+              this.childSession(s, a.prompt, a.fork),
+              a.prompt,
+              signal,
+            ),
           ["prompt"],
         ),
+        tool(
+          "send_message",
+          "Continue a previous child agent session",
+          { id: str, message: str },
+          (a, signal) =>
+            this.delegate(s, this.session(a.id), a.message, signal),
+        ),
+        tool(
+          "workflow",
+          "Run up to six sequential read-only agents, passing previous results to each step",
+          { steps: { type: "array", items: str, minItems: 1, maxItems: 6 } },
+          (a, signal) => this.workflow(s, a.steps, signal),
+        ),
+        tool("list_subagent_models", "List available models", {}, () =>
+          db.all("models").map((m) => m.id),
+        ),
       );
+      if (process.env.PI_SEARCH_URL)
+        items.push(
+          tool(
+            "web_search",
+            "Search with the configured SearXNG server",
+            { query: str },
+            async (a, signal) => {
+              const url = new URL(process.env.PI_SEARCH_URL);
+              url.searchParams.set("q", a.query);
+              url.searchParams.set("format", "json");
+              await this.ask(s, "搜索网页", url.host + " · " + a.query, signal);
+              const res = await fetch(url, {
+                redirect: "error",
+                signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+              });
+              check(res.ok, "搜索服务不可用");
+              return (await res.json()).results
+                .slice(0, 8)
+                .map(({ title, url, content }: Record<string, string>) => ({
+                  title,
+                  url,
+                  content,
+                }));
+            },
+          ),
+        );
       for (const p of db
         .all("plugins")
         .filter((p) => p.enabled && p.type === "mcp")) {
@@ -498,21 +709,22 @@ export class Engine {
     }
     return items;
   }
-  abort(id) {
+  abort(id: string) {
     const run = this.active.get(id);
     if (run) {
       run.cancel = true;
       run.agent?.abort();
     }
   }
-  async run(id, input) {
+  async run(id: string, input: Prompt) {
     const s = this.session(id);
     const text = required(input.text);
     if (input.requestId && s.requestId === input.requestId) return;
     const running = this.active.get(id);
     if (running) {
+      check(!running.workflow, "工作流运行中，请等待或停止");
       check(running.agent && !input.images?.length, "正在启动，请稍后再试");
-      const msg = {
+      const msg: UserMessage = {
         role: "user",
         content: [{ type: "text", text }],
         timestamp: Date.now(),
@@ -522,7 +734,7 @@ export class Engine {
       this.emit("queued", { sid: id, text });
       return;
     }
-    const run = {};
+    const run: Running = {};
     this.active.set(id, run);
     const model = this.db.get("models", s.model);
     this.update(id, {
@@ -535,7 +747,8 @@ export class Engine {
       usage = s.usage || 0;
     try {
       const root = this.db.folder(s.space);
-      const prefs = this.db.get("settings", "global", true) || {};
+      const prefs: Partial<Settings> =
+        this.db.get("settings", "global", true) || {};
       const plugins = this.db
         .all("plugins")
         .filter((p) => p.enabled && p.type === "prompt")
@@ -551,6 +764,7 @@ export class Engine {
         prefs.system,
         s.preset,
         s.goal ? "Goal: " + s.goal : "",
+        s.todos.length ? "Checklist: " + JSON.stringify(s.todos) : "",
         ...plugins,
         rules,
       ]
@@ -582,7 +796,7 @@ export class Engine {
       agent.subscribe((e) => {
         if (e.type === "message_update") {
           const a = e.assistantMessageEvent;
-          if (["text_delta", "thinking_delta"].includes(a.type)) {
+          if (a.type === "text_delta" || a.type === "thinking_delta") {
             const key = a.type === "text_delta" ? "text" : "thinking";
             run[key] = (run[key] || "") + a.delta;
             this.emit("delta", { sid: id, key, chunk: a.delta });
@@ -618,7 +832,7 @@ export class Engine {
       this.emit("finished", { sid: id });
     }
   }
-  async compact(id) {
+  async compact(id: string) {
     const s = this.session(id);
     check(!this.active.has(id), "会话运行中");
     const list = this.db.history(id);

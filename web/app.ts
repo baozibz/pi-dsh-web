@@ -1,5 +1,32 @@
-const $ = (selector) => document.querySelector(selector);
-const esc = (v) =>
+import { createIcons, icons } from "lucide";
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import type {
+  Session,
+  State,
+  Options,
+  Attachment,
+  History,
+  Live,
+  Plugin,
+} from "../shared/types.ts";
+import type { Message } from "@earendil-works/pi-ai";
+import { office, readChatFiles, bytes } from "./preview.ts";
+function $(selector: "#prompt" | "#editor"): HTMLTextAreaElement;
+function $(selector: "#modal"): HTMLDialogElement;
+function $(selector: "#login" | "dialog form"): HTMLFormElement;
+function $(selector: "#send"): HTMLButtonElement;
+function $(
+  selector: "#upload" | "#answer" | "#login input" | "#searchBox",
+): HTMLInputElement;
+function $(selector: `[name=${string}]`): HTMLInputElement;
+function $(selector: string): HTMLElement;
+function $(selector: string) {
+  return document.querySelector<HTMLElement>(selector)!;
+}
+const esc = (v: unknown) =>
   String(v ?? "").replace(
     /[&<>"']/g,
     (c) =>
@@ -7,8 +34,16 @@ const esc = (v) =>
         c
       ],
   );
-const icon = (name) => (name ? '<i data-lucide="' + name + '"></i>' : "");
-const btn = (act, label = "", glyph = "", id = "", cls = "", title = "") =>
+const icon = (name: string) =>
+  name ? '<i data-lucide="' + name + '"></i>' : "";
+const btn = (
+  act: string,
+  label = "",
+  glyph = "",
+  id: string | number = "",
+  cls = "",
+  title = "",
+) =>
   '<button type="button" data-act="' +
   act +
   '" data-id="' +
@@ -21,31 +56,31 @@ const btn = (act, label = "", glyph = "", id = "", cls = "", title = "") =>
   icon(glyph) +
   (label ? '<span class="clip">' + esc(label) + "</span>" : "") +
   "</button>";
-const html = (target, body) => {
+const html = (target: string | Element, body: string) => {
   const el = typeof target === "string" ? $(target) : target;
   el.innerHTML = body;
   return el;
 };
-const draw = () => lucide.createIcons();
+const draw = () => createIcons({ icons });
 const promptBox = $("#prompt"),
   modal = $("#modal"),
   pop = $("#pop");
-const textOf = (m) =>
+const textOf = (m: Message) =>
   typeof m.content === "string"
     ? m.content
     : (m.content || [])
         .filter((x) => x.type === "text")
         .map((x) => x.text)
         .join("\n");
-const content = (m) => (Array.isArray(m.content) ? m.content : []);
-const time = (t) =>
+const content = (m: Message) => (Array.isArray(m.content) ? m.content : []);
+const time = (t: number) =>
   new Date(t).toLocaleString("zh-CN", {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-const age = (t) => {
+const age = (t: number) => {
   const n = Math.floor((Date.now() - t) / 60000);
   return n < 1
     ? "刚刚"
@@ -55,8 +90,8 @@ const age = (t) => {
         ? Math.floor(n / 60) + "小时前"
         : time(t).split(" ")[0];
 };
-const md = (text) =>
-  DOMPurify.sanitize(marked.parse(text || "", { breaks: true }), {
+const md = (text: string) =>
+  DOMPurify.sanitize(marked.parse(text || "", { breaks: true, async: false }), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [
       "style",
@@ -76,12 +111,26 @@ const md = (text) =>
     FORBID_ATTR: ["style", "class", "id", "name"],
     ALLOW_DATA_ATTR: false,
   });
-const textBlock = (v) => "<pre>" + esc(v) + "</pre>";
-const empty = (title, glyph = "inbox", action = "") =>
+const mask = (v: string) =>
+  state?.settings.mask
+    ? String(v).replace(
+        /\b(sk-|ghp_|github_pat_|Bearer )[a-zA-Z0-9_.-]{12,}/g,
+        "$1••••••",
+      )
+    : v;
+const textBlock = (v: string) => "<pre>" + esc(mask(v)) + "</pre>";
+const empty = (title: string, glyph = "inbox", action = "") =>
   '<div class="zero">' + icon(glyph) + esc(title) + action + "</div>";
-const row = (...parts) => '<div class="row wrap">' + parts.join("") + "</div>";
+const row = (...parts: string[]) =>
+  '<div class="row wrap">' + parts.join("") + "</div>";
 const grow = '<span class="grow"></span>';
-const field = (title, name, value = "", type = "text", attrs = "") =>
+const field = (
+  title: string,
+  name: string,
+  value: unknown = "",
+  type = "text",
+  attrs = "",
+) =>
   "<label>" +
   esc(title) +
   (type === "area"
@@ -108,7 +157,12 @@ const field = (title, name, value = "", type = "text", attrs = "") =>
         attrs +
         ">") +
   "</label>";
-const select = (label, name, items, current) =>
+const select = (
+  label: string,
+  name: string,
+  items: { id: string; name?: string }[],
+  current: string,
+) =>
   "<label>" +
   label +
   '<select name="' +
@@ -127,8 +181,8 @@ const select = (label, name, items, current) =>
     )
     .join("") +
   "</select></label>";
-let timer;
-function toast(message) {
+let timer: ReturnType<typeof setTimeout>;
+function toast(message: string) {
   clearTimeout(timer);
   const el = modal.open ? $("#formError") : $("#toast");
   if (!el) return;
@@ -136,7 +190,7 @@ function toast(message) {
   el.hidden = false;
   timer = setTimeout(() => (el.hidden = true), 5200);
 }
-async function api(op, args = {}) {
+async function api(op: string, args = {}) {
   const res = await fetch("/api/" + op, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -153,15 +207,20 @@ async function api(op, args = {}) {
   return data;
 }
 const guard =
-  (fn) =>
-  async (...args) => {
+  <T extends unknown[]>(fn: (...args: T) => unknown) =>
+  async (...args: T) => {
     try {
       return await fn(...args);
     } catch (e) {
       toast(e.message);
     }
   };
-function dialog(title, body, save, caption = "保存") {
+function dialog(
+  title: string,
+  body: string,
+  save?: (data: Record<string, any>) => unknown,
+  caption = "保存",
+) {
   modal.close();
   html(
     modal,
@@ -186,12 +245,16 @@ function dialog(title, body, save, caption = "保存") {
   $("dialog form").onsubmit = guard(async (e) => {
     e.preventDefault();
     if (!save) return;
-    const form = e.target,
-      button = form.querySelector("button.primary");
+    const form = e.target as HTMLFormElement,
+      button = form.querySelector<HTMLButtonElement>("button.primary");
     button.disabled = true;
     try {
-      const data = Object.fromEntries(new FormData(form));
-      for (const c of form.querySelectorAll("[type=checkbox]"))
+      const data: Record<string, unknown> = Object.fromEntries(
+        new FormData(form),
+      );
+      for (const c of form.querySelectorAll<HTMLInputElement>(
+        "[type=checkbox]",
+      ))
         data[c.name] = c.checked;
       await save(data);
       if (form.isConnected) modal.close();
@@ -200,15 +263,32 @@ function dialog(title, body, save, caption = "保存") {
     }
   });
 }
-const ask = (title, label, value, fn, type = "text") =>
+const ask = (
+  title: string,
+  label: string,
+  value: string,
+  fn: (value: string) => unknown,
+  type = "text",
+) =>
   dialog(title, field(label, "value", value, type, "required"), (x) =>
     fn(x.value),
   );
-function menu(anchor, items) {
+function menu(anchor: HTMLElement, items: (string | number)[][]) {
   html(
     pop,
-    items.map((a) => (a ? btn(...a) : "<hr>")).join("") ||
-      "<small>暂无内容</small>",
+    items
+      .map((a) =>
+        a
+          ? btn(
+              String(a[0]),
+              String(a[1]),
+              String(a[2] || ""),
+              a[3],
+              String(a[4] || ""),
+            )
+          : "<hr>",
+      )
+      .join("") || "<small>暂无内容</small>",
   );
   pop.hidden = false;
   draw();
@@ -220,7 +300,7 @@ function menu(anchor, items) {
       ? r.bottom + 4
       : Math.max(4, r.top - pop.offsetHeight - 4)) + "px";
 }
-function download(file, value) {
+function download(file: string, value: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
     new Blob([value], { type: "text/plain;charset=utf-8" }),
@@ -230,19 +310,19 @@ function download(file, value) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const narrow = matchMedia("(max-width:760px)");
-let state,
-  source,
+let state: State,
+  source: EventSource,
   sid = "",
   space = "default",
   view = "chat",
-  messages = [],
-  changes = [],
-  files = [],
+  messages: Message[] = [],
+  changes: History["changes"] = [],
+  files: Attachment[] = [],
   collapsed = new Set(),
-  draft = {},
+  draft: Partial<Session> = {},
   filter = "current",
-  partial = {},
-  queue = [],
+  partial: Live = {},
+  queue: string[] = [],
   trace = false,
   tab = "",
   taskFilter = "on",
@@ -251,17 +331,20 @@ let state,
   freshness = 0,
   query = "",
   folder = ".",
-  term,
-  socket,
-  fit,
-  resize,
+  term: Terminal,
+  socket: WebSocket,
+  fit: FitAddon,
+  resize: ResizeObserver,
   sticky = true,
-  editFile = null;
-let refMap = new Map();
-const current = () => state.sessions.find((x) => x.id === sid) || draft;
-const spaceOf = (id) =>
+  editFile: { path: string; original: string } | null = null;
+const current = (): Partial<Session> =>
+  state.sessions.find((x) => x.id === sid) || draft;
+const spaceOf = (id: string) =>
   state.spaces.find((x) => x.id === id) || state.spaces[0];
-const byId = (kind, id) => state[kind].find((x) => x.id === id);
+const byId = <K extends "spaces" | "models" | "plugins" | "sessions" | "tasks">(
+  kind: K,
+  id: string,
+): State[K][number] => state[kind].find((x) => x.id === id);
 const hasRun = () => current().status === "running";
 function resetDraft() {
   draft = {
@@ -305,7 +388,7 @@ async function refresh() {
   draw();
 }
 function renderSidebar() {
-  const match = (s) =>
+  const match = (s: Session) =>
     filter === "archived"
       ? s.archived
       : !s.archived && (filter !== "pin" || s.pin);
@@ -353,9 +436,13 @@ function renderSidebar() {
                     esc(s.title) +
                     "</span>" +
                     grow +
-                    (s.status === "running"
-                      ? '<i class="blink"></i>'
-                      : '<small class="time">' + age(s.updated) + "</small>") +
+                    (state.approvals.some((a) => a.sid === s.id)
+                      ? '<small class="danger">待确认</small>'
+                      : s.status === "running"
+                        ? '<i class="blink"></i>'
+                        : '<small class="time">' +
+                          age(s.updated) +
+                          "</small>") +
                     '<span class="hover" data-act="sessionMenu" data-id="' +
                     s.id +
                     '">' +
@@ -367,10 +454,10 @@ function renderSidebar() {
       })
       .join(""),
   );
-  for (const btn of document.querySelectorAll("nav button"))
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("nav button"))
     btn.classList.toggle("selected", btn.dataset.act === view);
 }
-const chooser = (id, text, glyph) =>
+const chooser = (id: string, text: string, glyph: string) =>
   html(
     id,
     icon(glyph) +
@@ -382,7 +469,7 @@ const chooser = (id, text, glyph) =>
 function selectors() {
   const s = current(),
     running = hasRun(),
-    emptyPage = !messages.length && !running;
+    emptyPage = !messages.length && !running && !s.workflow && !s.error;
   $("#chat").classList.toggle("empty", emptyPage);
   html(
     "#sessionTitle",
@@ -402,6 +489,7 @@ function selectors() {
           trace ? "messages-square" : "route",
         ) +
           btn("todo", "清单", "list-checks") +
+          btn("agents", "", "network", sid, "", "子会话与工作流") +
           btn("export", "", "download", sid, "", "导出")
       : "",
   );
@@ -461,17 +549,42 @@ function updateSend() {
 }
 function renderRun() {
   const s = current();
+  const workflow = s.workflow;
+  const summary = workflow
+    ? '<div class="notice"><strong>工作流 · ' +
+      workflow.outputs.length +
+      " / " +
+      workflow.steps.length +
+      "</strong>" +
+      workflow.steps
+        .map((step, i) => {
+          const output = workflow.outputs[i];
+          return output
+            ? "<details><summary>" +
+                esc(step) +
+                " · " +
+                esc(output.status) +
+                "</summary>" +
+                textBlock(output.result) +
+                btn("session", "打开子会话", "", output.id) +
+                "</details>"
+            : '<div class="clip">' + (i + 1) + ". " + esc(step) + "</div>";
+        })
+        .join("") +
+      "</div>"
+    : "";
   html(
     "#run",
-    hasRun()
-      ? '<span class="blink"></span> ' + esc(partial.tool || "正在处理")
-      : s.error
-        ? '<div class="danger">' + esc(s.error) + "</div>"
-        : s.status === "aborted"
-          ? "已停止"
-          : s.status === "interrupted"
-            ? "服务重启，上次执行已中断"
-            : "",
+    summary +
+      (hasRun()
+        ? '<span class="blink"></span> ' + esc(partial.tool || "正在处理")
+        : s.error
+          ? '<div class="danger">' + esc(s.error) + "</div>"
+          : s.status === "aborted"
+            ? "已停止"
+            : s.status === "interrupted"
+              ? "服务重启，上次执行已中断"
+              : ""),
   );
   html(
     "#queue",
@@ -509,23 +622,33 @@ function renderApproval() {
           "</article>",
   );
 }
-const think = (value) =>
+const think = (value: string) =>
   value
     ? "<details><summary>思考过程</summary>" + textBlock(value) + "</details>"
     : "";
-function renderMessage(m, i) {
+function renderMessage(m: Message, i: number) {
   const parts = content(m),
-    text = textOf(m);
+    text = mask(textOf(m));
   if (trace)
     return (
       '<div class="entry"><div class="grow"><strong>' +
-      esc(m.toolName || m.role) +
+      esc(m.role === "toolResult" ? m.toolName : m.role) +
       "</strong> · " +
       time(m.timestamp || Date.now()) +
-      (m.usage ? " · " + m.usage.totalTokens + " tokens" : "") +
+      (m.role === "assistant" && m.usage
+        ? " · " + m.usage.totalTokens + " tokens"
+        : "") +
       "<details><summary>事件内容</summary>" +
       textBlock(JSON.stringify(m, null, 2).slice(0, 48000)) +
       "</details></div></div>"
+    );
+  if (m.role === "toolResult" && m.toolName === "present" && !m.isError)
+    return entry(
+      "file-check",
+      text,
+      "交付文件",
+      btn("present", "预览", "eye", text) +
+        btn("downloadFile", "下载", "download", text),
     );
   if (m.role === "toolResult")
     return (
@@ -556,7 +679,7 @@ function renderMessage(m, i) {
     .join("");
   const imgs = parts
     .filter(
-      (c) =>
+      (c): c is import("@earendil-works/pi-ai").ImageContent =>
         c.type === "image" && /^image\/(png|webp|jpeg|gif)$/.test(c.mimeType),
     )
     .map(
@@ -571,6 +694,7 @@ function renderMessage(m, i) {
   const user = m.role === "user";
   const actions =
     btn("copy", "", "copy", i, "", "复制") +
+    btn("quote", "", "quote", i, "", "引用消息") +
     btn("branch", "", "git-fork", i, "", "从这里分支") +
     (user
       ? btn("rewrite", "", "pencil", i, "", "编辑并回退")
@@ -614,7 +738,7 @@ function renderPartial() {
     "#partial",
     think(partial.thinking) +
       '<div class="markdown">' +
-      md(partial.text || "") +
+      md(mask(partial.text || "")) +
       "</div>",
   );
   scrollDown();
@@ -622,7 +746,7 @@ function renderPartial() {
 async function loadHistory() {
   const id = sid;
   if (!id) return;
-  const h = await api("history", { id });
+  const h: History = await api("history", { id });
   if (id !== sid) return;
   messages = h.messages;
   partial = h.live;
@@ -635,30 +759,33 @@ async function loadHistory() {
   renderApproval();
   scrollDown();
 }
-function navigate(name) {
+function navigate(name: string) {
+  if (name !== "chat" && !closeDrawer()) return;
   view = name;
   $("#chat").hidden = name !== "chat";
   $("#page").hidden = name === "chat";
   $("main").classList.toggle("pages", name !== "chat");
   if (narrow.matches) $("#app").classList.add("fold");
   if (name !== "chat") {
-    closeDrawer();
     renderPage();
   }
   renderSidebar();
   draw();
 }
 async function openSession(id = "", newSpace = space) {
+  if (id && !byId("sessions", id)) await refresh();
+  const next = id ? byId("sessions", id)?.space : newSpace;
+  if (!next) return;
+  if (next !== space) {
+    if (!closeDrawer()) return;
+    folder = ".";
+  }
   if (sid !== id) {
     sessionStorage["draft:" + sid] = promptBox.value;
     promptBox.value = sessionStorage["draft:" + id] || "";
     files = [];
     renderFiles();
   }
-  if (id && !byId("sessions", id)) await refresh();
-  const next = id ? byId("sessions", id)?.space : newSpace;
-  if (!next) return;
-  if (next !== space) closeDrawer();
   space = next;
   collapsed.delete(space);
   sid = id;
@@ -681,7 +808,7 @@ async function openSession(id = "", newSpace = space) {
   resizeInput();
   if (!narrow.matches) promptBox.focus();
 }
-async function update(attrs, id = sid) {
+async function update(attrs: Partial<Session>, id = sid) {
   if (id) {
     await api("update", { id, ...attrs });
     await refresh();
@@ -693,7 +820,7 @@ async function update(attrs, id = sid) {
 function events() {
   source?.close();
   source = new EventSource("/api/events");
-  let timeout, raf;
+  let timeout: ReturnType<typeof setTimeout>, raf: number;
   const sync = () => {
     clearTimeout(timeout);
     timeout = setTimeout(guard(refresh), 65);
@@ -713,7 +840,7 @@ function events() {
     source.addEventListener(
       ev,
       guard(async (e) => {
-        const data = JSON.parse(e.data);
+        const data = JSON.parse((e as MessageEvent).data);
         if (["sessions", "refresh", "tasks", "approval"].includes(ev)) {
           sync();
           return;
@@ -724,7 +851,8 @@ function events() {
         }
         if (data.sid !== sid) return;
         if (ev === "delta") {
-          partial[data.key] = (partial[data.key] || "") + data.chunk;
+          partial[data.key as keyof Live] =
+            (partial[data.key as keyof Live] || "") + data.chunk;
           if (!raf)
             raf = requestAnimationFrame(() => {
               raf = null;
@@ -784,18 +912,18 @@ const types = {
   skill: "技能",
   preset: "Agent 角色",
 };
-function tabs(items, value, act) {
+function tabs(items: Record<string, string>, value: string, act: string) {
   return (
     '<div class="tabs">' +
     Object.entries(items)
       .map(([key, name]) =>
-        btn(act, name, "", key, key === value ? "selected" : ""),
+        btn(act, String(name), "", key, key === value ? "selected" : ""),
       )
       .join("") +
     "</div>"
   );
 }
-function entry(glyph, title, subtitle, actions = "") {
+function entry(glyph: string, title: string, subtitle: string, actions = "") {
   return (
     '<div class="entry"><span class="tile">' +
     icon(glyph) +
@@ -808,12 +936,12 @@ function entry(glyph, title, subtitle, actions = "") {
     "</div>"
   );
 }
-const pageHeader = (title, right) =>
+const pageHeader = (title: string, right: string) =>
   "<header><h2>" + title + "</h2>" + right + "</header>";
 function renderPage() {
   const scroll = $("#page").scrollTop;
   if (view === "tasks") {
-    const stages = {
+    const stages: Record<string, string> = {
       on: "已开启",
       paused: "已暂停",
       ended: "已结束",
@@ -869,7 +997,7 @@ function renderPage() {
           )),
     );
     $("#taskSearch").oninput = (e) => {
-      query = e.target.value;
+      query = (e.target as HTMLInputElement).value;
       filterTasks();
     };
     filterTasks();
@@ -972,6 +1100,30 @@ function renderPage() {
           'min="1" max="100"',
         ) +
         field("系统指令", "system", state.settings.system || "", "area") +
+        select(
+          "子会话默认模型",
+          "subModel",
+          [{ id: "", name: "跟随主会话" }, ...state.models],
+          state.settings.subModel || "",
+        ) +
+        field(
+          "后台命令超时（秒）",
+          "timeout",
+          state.settings.timeout || 600,
+          "number",
+        ) +
+        field(
+          "后台命令保留字符数",
+          "outputLimit",
+          state.settings.outputLimit || 64000,
+          "number",
+        ) +
+        field(
+          "显示时遮盖常见令牌格式（不更改原始记录）",
+          "mask",
+          !!state.settings.mask,
+          "check",
+        ) +
         row(
           btn("savePrefs", "保存", "", "", "primary"),
           btn("logout", "退出登录", "log-out"),
@@ -1024,11 +1176,11 @@ function renderPage() {
   draw();
 }
 function filterTasks() {
-  for (const el of document.querySelectorAll("#page .entry"))
+  for (const el of document.querySelectorAll<HTMLElement>("#page .entry"))
     el.hidden = !el.textContent.toLowerCase().includes(query.toLowerCase());
 }
-function taskDialog(id) {
-  const t = byId("tasks", id) || {};
+function taskDialog(id: string) {
+  const t: Partial<State["tasks"][number]> = byId("tasks", id) || {};
   const fields =
     field("名称", "name", t.name, "text", "required") +
     field("提示词", "prompt", t.prompt, "area", "required") +
@@ -1076,10 +1228,10 @@ function taskDialog(id) {
       $("[name=" + key + "]").parentElement.hidden =
         kind.value !== (key === "at" ? "once" : key);
   };
-  kind.onchange();
+  kind.dispatchEvent(new Event("change"));
 }
-function pluginDialog(id) {
-  const p = byId("plugins", id) || {};
+function pluginDialog(id: string) {
+  const p: Partial<Plugin> = byId("plugins", id) || {};
   dialog(
     id ? "配置插件" : "创建你的插件",
     field("名称", "name", p.name, "text", "required") +
@@ -1116,10 +1268,10 @@ function pluginDialog(id) {
     $("#mcp").hidden = type.value !== "mcp";
     $("[name=content]").parentElement.hidden = type.value === "mcp";
   };
-  type.onchange();
+  type.dispatchEvent(new Event("change"));
 }
-function modelDialog(id) {
-  const m = byId("models", id) || {};
+function modelDialog(id: string) {
+  const m: Partial<State["models"][number]> = byId("models", id) || {};
   dialog(
     id ? "编辑模型" : "添加模型",
     field("模型 ID", "id", id, "text", id ? "readonly" : "required") +
@@ -1173,7 +1325,10 @@ function closeDrawer() {
   return true;
 }
 async function showFiles(path = ".") {
-  const records = await api("files", { space, path });
+  const records: import("../shared/types.ts").FileItem[] = await api("files", {
+    space,
+    path,
+  });
   folder = path;
   editFile = null;
   html(
@@ -1209,18 +1364,29 @@ async function showFiles(path = ".") {
   );
   draw();
 }
-async function openFile(path) {
+let previewUrl = "";
+function releasePreview() {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = "";
+}
+async function openFile(path: string) {
+  releasePreview();
   const ext = path.split(".").pop().toLowerCase();
   const image = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext);
-  const result = await api(image ? "image" : "read", { space, path });
-  editFile = image ? null : { path, original: result.text };
+  const binary = image || ["pdf", "docx", "pptx", "xlsx"].includes(ext);
+  const result = await api(binary ? "image" : "read", { space, path });
+  editFile = binary ? null : { path, original: result.text };
   html(
     "#tools",
     row(
       btn("backFiles", "", "arrow-left", "", "", "返回"),
       '<span class="grow clip">' + esc(path) + "</span>",
-      btn("fileRef", "", "at-sign", path, "", "引用"),
-      image ? "" : btn("saveFile", "保存", "save", "", "outline"),
+      btn("downloadFile", "", "download", path, "", "下载"),
+      image || !binary ? btn("fileRef", "", "at-sign", path, "", "引用") : "",
+      ["md", "markdown", "html", "htm"].includes(ext)
+        ? btn("preview", "", "eye", path, "", "预览")
+        : "",
+      binary ? "" : btn("saveFile", "保存", "save", "", "outline"),
     ) +
       (image
         ? '<img alt="预览" src="data:image/' +
@@ -1228,9 +1394,20 @@ async function openFile(path) {
           ";base64," +
           result.data +
           '">'
-        : '<textarea class="mono" id="editor" spellcheck="false"></textarea>'),
+        : binary
+          ? '<div id="doc"></div>'
+          : '<textarea class="mono" id="editor" spellcheck="false"></textarea><section class="markdown preview" id="preview" hidden></section>'),
   );
-  if (!image) $("#editor").value = result.text;
+  if (!binary) $("#editor").value = result.text;
+  else if (ext === "pdf") {
+    previewUrl = URL.createObjectURL(
+      new Blob([bytes(result.data)], { type: "application/pdf" }),
+    );
+    const frame = document.createElement("iframe");
+    frame.src = previewUrl;
+    frame.title = "PDF";
+    $("#doc").append(frame);
+  } else if (!image) $("#doc").append(office(result.data, ext));
   draw();
 }
 function terminal() {
@@ -1245,7 +1422,7 @@ function terminal() {
     cursorBlink: true,
     theme: { background: "#17191e" },
   });
-  fit = new FitAddon.FitAddon();
+  fit = new FitAddon();
   term.loadAddon(fit);
   term.open($("#term"));
   const ws = (socket = new WebSocket(
@@ -1255,7 +1432,7 @@ function terminal() {
       "/terminal?space=" +
       encodeURIComponent(space),
   ));
-  const send = (value) => {
+  const send = (value: object) => {
     if (ws.readyState === 1) ws.send(JSON.stringify(value));
   };
   term.onData((data) => send({ data }));
@@ -1277,7 +1454,7 @@ function terminal() {
   });
   resize.observe($("#term"));
 }
-async function panel(name) {
+async function panel(name: string) {
   if (
     editFile &&
     $("#editor") &&
@@ -1296,6 +1473,7 @@ async function panel(name) {
       terminal: "终端",
       jobs: "任务",
       outline: "大纲",
+      browser: "浏览器",
     })
       .map(([k, t]) => btn("panel", t, "", k, k === tab ? "selected" : ""))
       .join("") +
@@ -1308,6 +1486,16 @@ async function panel(name) {
   draw();
   if (tab === "terminal") return terminal();
   if (tab === "files") return showFiles(folder);
+  if (tab === "browser") {
+    html(
+      "#tools",
+      row(
+        '<input id="url" placeholder="https://">',
+        btn("browse", "打开", "globe"),
+      ) +
+        '<p class="sub">仅支持允许嵌入的 HTTPS 页面。网页在沙盒内打开，不共享工作区权限。</p><iframe id="browser" sandbox="allow-scripts" referrerpolicy="no-referrer" title="网页"></iframe>',
+    );
+  }
   if (tab === "changes") {
     html(
       "#tools",
@@ -1336,7 +1524,12 @@ async function panel(name) {
     );
   }
   if (tab === "jobs") {
-    const jobs = await api("jobs", { space });
+    const jobs: {
+      id: string;
+      command: string;
+      code: number;
+      output: string;
+    }[] = await api("jobs", { space });
     html(
       "#tools",
       row(
@@ -1391,16 +1584,16 @@ function renderFiles() {
   );
   updateSend();
 }
-async function attach(input) {
+async function attach(input: FileList) {
   for (const f of input) {
     if (f.size > 5 * 1024 * 1024 || files.length >= 6) {
       toast("最多 6 个附件，单个不超过 5 MB");
       continue;
     }
     if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) {
-      const data = await new Promise((ok, fail) => {
+      const data = await new Promise<string>((ok, fail) => {
         const reader = new FileReader();
-        reader.onload = () => ok(reader.result.split(",")[1]);
+        reader.onload = () => ok(String(reader.result).split(",")[1]);
         reader.onerror = fail;
         reader.readAsDataURL(f);
       });
@@ -1419,9 +1612,9 @@ async function attach(input) {
   }
   renderFiles();
 }
-async function reference(kind, id) {
+async function reference(kind: string, id: string) {
   if (kind === "chat") {
-    const h = await api("history", { id });
+    const h: History = await api("history", { id });
     files.push({
       name: h.session.title,
       text: h.messages
@@ -1450,6 +1643,7 @@ async function reference(kind, id) {
   promptBox.focus();
 }
 const commands = [
+  ["agents", "/team  子会话与工作流", "network"],
   ["goal", "/goal  设定目标", "target"],
   ["todo", "/todo  待办清单", "list-checks"],
   ["compact", "/compact  压缩上下文", "archive"],
@@ -1460,19 +1654,26 @@ const commands = [
 ];
 async function suggestions() {
   const text = promptBox.value;
-  if (/^\/[^\s]*$/.test(text))
+  if (/^\/[^\s]*$/.test(text)) {
+    const skills: string[] = await api("skills", { space });
+    if (promptBox.value !== text) return;
     menu(
       promptBox,
       [
         ...commands,
+        ...skills.map((name) => ["localSkill", "/" + name, "book-open", name]),
         ...state.plugins
           .filter((p) => p.type === "skill" && p.enabled)
           .map((p) => ["skill", "/" + p.name, "sparkles", p.id]),
       ].filter((a) => a[1].includes(text)),
     );
-  else if (/@[^\s@]*$/.test(text)) {
+  } else if (/@[^\s@]*$/.test(text)) {
     const q = text.slice(text.lastIndexOf("@") + 1).toLowerCase();
-    const options = await api("find", { space, pattern: "**/*" });
+    const options: string[] = await api("find", {
+      space,
+      pattern: "**/*",
+      filename: q,
+    });
     if (promptBox.value !== text) return;
     menu(promptBox, [
       ...state.sessions
@@ -1492,7 +1693,7 @@ async function suggestions() {
   } else pop.hidden = true;
 }
 let sending = false;
-async function send(steer = false) {
+async function send(steer = false): Promise<unknown> {
   if (sending) return;
   const raw = promptBox.value.trim();
   if (!raw && !files.length) {
@@ -1576,10 +1777,10 @@ async function searchSessions() {
     );
     draw();
   });
-  box.oninput();
+  box.dispatchEvent(new Event("input"));
 }
-function exportChat(id) {
-  return api("history", { id }).then((h) =>
+function exportChat(id: string) {
+  return api("history", { id }).then((h: History) =>
     download(
       "pi-" + id + ".md",
       "# " +
@@ -1601,7 +1802,11 @@ function exportChat(id) {
     ),
   );
 }
-async function action(act, id = "", el) {
+async function action(
+  act: string,
+  id = "",
+  el?: HTMLElement,
+): Promise<unknown> {
   const s = current();
   if (
     [
@@ -1613,6 +1818,8 @@ async function action(act, id = "", el) {
       "export",
       "new",
       "skill",
+      "agents",
+      "localSkill",
     ].includes(act) &&
     /^\/[^\s]*$/.test(promptBox.value)
   ) {
@@ -1668,7 +1875,7 @@ async function action(act, id = "", el) {
       ["unspace", "移除工作区", "folder-minus", id],
     ]);
   if (act === "space") {
-    const w = byId("spaces", id) || {};
+    const w: Partial<State["spaces"][number]> = byId("spaces", id) || {};
     return dialog(
       id ? "重命名工作区" : "添加工作区",
       field("名称", "name", w.name, "text", "required") +
@@ -1729,9 +1936,66 @@ async function action(act, id = "", el) {
   }
   if (act === "copy" || act === "copyCode") {
     await navigator.clipboard.writeText(
-      act === "copy" ? textOf(messages[id]) : el.parentElement.innerText,
+      act === "copy" ? textOf(messages[+id]) : el.parentElement.innerText,
     );
     toast("已复制");
+    return;
+  }
+  if (act === "quote") {
+    const quote = textOf(messages[+id]);
+    files.push({
+      name: "消息 · " + quote.slice(0, 20),
+      text: quote.slice(0, 28000),
+    });
+    renderFiles();
+    promptBox.focus();
+    return;
+  }
+  if (act === "preview") {
+    const editor = $("#editor"),
+      preview = $("#preview");
+    editor.hidden = !editor.hidden;
+    preview.hidden = !editor.hidden;
+    if (editor.hidden)
+      html(
+        preview,
+        /\.html?$/i.test(id)
+          ? DOMPurify.sanitize(editor.value, {
+              USE_PROFILES: { html: true },
+              ALLOW_DATA_ATTR: false,
+              FORBID_TAGS: [
+                "style",
+                "input",
+                "form",
+                "button",
+                "img",
+                "video",
+                "audio",
+              ],
+              FORBID_ATTR: ["id", "name", "class", "style"],
+            })
+          : md(editor.value),
+      );
+    return;
+  }
+  if (act === "present") {
+    await panel("files");
+    return openFile(id);
+  }
+  if (act === "downloadFile") {
+    const result = await api("image", { space, path: id });
+    const link = document.createElement("a");
+    link.download = id.split("/").pop();
+    link.href = URL.createObjectURL(new Blob([bytes(result.data)]));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    return;
+  }
+  if (act === "browse") {
+    const url = new URL(($("#url") as HTMLInputElement).value);
+    if (url.protocol !== "https:" || url.username || url.password)
+      throw Error("请输入 HTTPS 地址");
+    ($("#browser") as HTMLIFrameElement).src = url.href;
     return;
   }
   if (act === "export") {
@@ -1797,6 +2061,72 @@ async function action(act, id = "", el) {
     promptBox.focus();
     return;
   }
+  if (act === "localSkill") {
+    const file = await api("read", {
+      space,
+      path: ".agents/skills/" + id + "/SKILL.md",
+    });
+    promptBox.value = file.text + "\n";
+    resizeInput();
+    promptBox.focus();
+    return;
+  }
+  if (act === "agents") {
+    if (s.parent) return openSession(s.parent);
+    const children = state.sessions.filter((x) => x.parent === sid);
+    return dialog(
+      "子会话与工作流",
+      row(
+        btn("child", "新建只读子会话", "bot", "", "outline"),
+        btn("workflow", "运行工作流", "network", "", "outline"),
+      ) +
+        children
+          .map((c) =>
+            entry(
+              "bot",
+              c.title,
+              c.status + " · " + c.model,
+              btn("session", "打开", "", c.id),
+            ),
+          )
+          .join(""),
+    );
+  }
+  if (act === "child" || act === "workflow") {
+    const single = act === "child";
+    return dialog(
+      single ? "新建只读子会话" : "运行工作流",
+      (single
+        ? select("模型", "model", state.models, s.model) +
+          field("带入当前会话历史", "fork", false, "check")
+        : "<p>每一步由独立的只读 Agent 执行，结果传入下一步。最多 6 步。</p>") +
+        field(single ? "任务" : "每行一步", "text", "", "area", "required"),
+      async (a) => {
+        if (!sid) {
+          const created = await api("new", {
+            ...draft,
+            space,
+            title: single ? "任务组" : "工作流",
+          });
+          await openSession(created.id);
+        }
+        if (single) {
+          const child = await api("child", { id: sid, ...a });
+          await openSession(child.id);
+        } else {
+          await api("workflow", {
+            id: sid,
+            steps: a.text
+              .split("\n")
+              .map((x: string) => x.trim())
+              .filter(Boolean),
+          });
+          await refresh();
+        }
+      },
+      "开始",
+    );
+  }
   if (act === "chooseSpace")
     return menu(
       el,
@@ -1828,14 +2158,14 @@ async function action(act, id = "", el) {
         x,
       ]),
     );
-  if (act === "effort") return update({ thinking: id });
+  if (act === "effort") return update({ thinking: id as Options["thinking"] });
   if (act === "permission")
     return menu(el, [
       ["perm", "修改前询问", "shield", "ask"],
       ["perm", "工作区内修改", "shield-check", "workspace"],
     ]);
   if (act === "perm") {
-    await update({ permission: id });
+    await update({ permission: id === "workspace" ? "workspace" : "ask" });
     localStorage.permission = id;
     return;
   }
@@ -1847,7 +2177,8 @@ async function action(act, id = "", el) {
     ]);
   if (act === "plan")
     return update({ mode: s.mode === "plan" ? "normal" : "plan" });
-  if (act === "setMode") return update({ mode: id });
+  if (act === "setMode")
+    return update({ mode: id === "plan" ? "plan" : "normal" });
   if (act === "preset") {
     const presets = state.plugins.filter(
       (p) => p.type === "preset" && p.enabled,
@@ -1881,7 +2212,7 @@ async function action(act, id = "", el) {
       ),
       (a) =>
         update({
-          todos: a.list
+          todos: String(a.list)
             .split("\n")
             .filter(Boolean)
             .map((t) => ({
@@ -1913,8 +2244,26 @@ async function action(act, id = "", el) {
       ["prefs", "模型与密钥", "cpu", "models"],
       ["prefs", "用量统计", "chart-column", "usage"],
       ["prefs", "快捷键", "keyboard", "keys"],
+      ["import", "导入聊天记录", "file-input"],
       ["filterSet", "已归档会话", "archive", "archived"],
     ]);
+  if (act === "import")
+    return dialog(
+      "导入聊天记录",
+      '<p>选择 DeepSeek 导出的会话 JSON 或 ZIP。导入当前分支的问答文本，不执行历史工具调用。</p><input type="file" name="archive" accept=".zip,.json" required>',
+      async (a) => {
+        const chatFiles = await readChatFiles(a.archive);
+        const ids = await api("import", {
+          files: chatFiles,
+          space,
+          model: s.model,
+        });
+        await refresh();
+        await openSession(ids[0]);
+        toast("已导入 " + ids.length + " 个会话");
+      },
+      "导入",
+    );
   if (act === "prefs" || act === "prefsTab") {
     prefsTab = id;
     return navigate("prefs");
@@ -1923,6 +2272,10 @@ async function action(act, id = "", el) {
     const args = {
       system: $("[name=system]").value,
       steps: $("[name=steps]").value,
+      subModel: $("[name=subModel]").value,
+      timeout: $("[name=timeout]").value,
+      outputLimit: $("[name=outputLimit]").value,
+      mask: $("[name=mask]").checked,
     };
     localStorage.theme = $("[name=theme]").value;
     theme();
@@ -1941,7 +2294,7 @@ async function action(act, id = "", el) {
     return refresh();
   }
   if (act === "probe") {
-    el.disabled = true;
+    if (el instanceof HTMLButtonElement) el.disabled = true;
     el.textContent = "测试中…";
     try {
       const result = await api("probe", { id });
@@ -1971,7 +2324,7 @@ async function action(act, id = "", el) {
   }
   if (act === "addPlugin") return pluginDialog(id);
   if (act === "install") {
-    await api("plugin", { ...catalog[id], enabled: true });
+    await api("plugin", { ...catalog[+id], enabled: true });
     await refresh();
     return toast("插件已启用");
   }
@@ -2077,7 +2430,7 @@ async function action(act, id = "", el) {
   }
   if (act === "jump") {
     const items = $("#messages").children;
-    items[id]?.scrollIntoView({ block: "center" });
+    items[+id]?.scrollIntoView({ block: "center" });
     if (narrow.matches) closeDrawer();
   }
 }
@@ -2085,8 +2438,8 @@ async function action(act, id = "", el) {
 document.addEventListener(
   "click",
   guard(async (e) => {
-    const el = e.target.closest("[data-act]");
-    if (!pop.contains(e.target) || el) pop.hidden = true;
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+    if (!pop.contains(e.target as Node) || el) pop.hidden = true;
     if (!el) return;
     e.preventDefault();
     await action(el.dataset.act, el.dataset.id || "", el);
@@ -2096,7 +2449,7 @@ document.addEventListener(
   "keydown",
   guard(async (e) => {
     if (e.key === "Escape") pop.hidden = true;
-    if (modal.open || e.target.closest("#term")) return;
+    if (modal.open || (e.target as HTMLElement).closest("#term")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       await searchSessions();
@@ -2117,7 +2470,7 @@ document.addEventListener(
   }),
 );
 $("#stream").onscroll = (e) => {
-  const t = e.target;
+  const t = e.target as HTMLElement;
   sticky = t.scrollHeight - t.scrollTop - t.clientHeight < 90;
 };
 promptBox.oninput = guard(async () => {
@@ -2131,17 +2484,17 @@ promptBox.onpaste = guard(async (e) => {
   }
 });
 $("#upload").onchange = guard(async (e) => {
-  await attach(e.target.files);
-  e.target.value = "";
+  await attach($("#upload").files);
+  $("#upload").value = "";
 });
 $("#box").ondragover = (e) => e.preventDefault();
 $("#box").ondrop = guard(async (e) => {
   e.preventDefault();
   await attach(e.dataTransfer.files);
 });
-for (const b of document.querySelectorAll("[data-icon]"))
+for (const b of document.querySelectorAll<HTMLElement>("[data-icon]"))
   html(b, icon(b.dataset.icon));
-async function boot(token) {
+async function boot(token: string) {
   theme();
   if (token) await api("login", { token });
   state = await api("state");

@@ -10,6 +10,7 @@ services:
       PI_BASE_URL: ${PI_BASE_URL:-http://host.docker.internal:11434/v1}
       PI_MODELS: ${PI_MODELS:-qwen2.5:7b}
       PI_API_KEY: ${PI_API_KEY:-}
+      PI_SEARCH_URL: ${PI_SEARCH_URL:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"

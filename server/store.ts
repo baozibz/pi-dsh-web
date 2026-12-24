@@ -1,3 +1,5 @@
+import type { Records, Edit } from "../shared/types.ts";
+import type { Message } from "@earendil-works/pi-ai";
 import { DatabaseSync } from "node:sqlite";
 import {
   mkdirSync,
@@ -17,33 +19,38 @@ import { createTwoFilesPatch } from "diff";
 import { minimatch } from "minimatch";
 
 export const uuid = randomUUID;
-export function check(condition, reason) {
+export function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw Error(reason);
 }
-export function required(str, max = 100000) {
+export function required(str: unknown, max = 100000) {
   check(
     typeof str === "string" && str.trim() && str.length <= max,
     "字段为空或超长",
   );
   return str.trim();
 }
-export const textOf = (msg) =>
+export const textOf = (msg: {
+  content?: string | { type: string; text?: string }[];
+}) =>
   typeof msg.content === "string"
     ? msg.content
     : (msg.content || [])
         .filter((c) => c.type === "text")
         .map((c) => c.text)
         .join("\n");
-export function inside(root, path) {
+export function inside(root: string, path: string) {
   const rel = relative(root, path);
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
 }
-function init(path) {
+function init(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   return realpathSync(path);
 }
 export class Store {
-  constructor(data, root) {
+  readonly data: string;
+  readonly root: string;
+  readonly db: DatabaseSync;
+  constructor(data: string, root: string) {
     this.root = init(root);
     this.data = init(data);
     check(!inside(this.root, this.data), "数据目录不得在工作区内");
@@ -54,40 +61,44 @@ export class Store {
     if (!this.all("spaces").length)
       this.put("spaces", { id: "default", name: "默认工作区", path: "." });
   }
-  all(kind) {
+  all<K extends keyof Records>(kind: K): Records[K][] {
     return this.db
       .prepare("SELECT value FROM records WHERE kind=?")
       .all(kind)
-      .map((r) => JSON.parse(r.value));
+      .map((r) => JSON.parse(r.value as string));
   }
-  get(kind, id, optional = false) {
+  get<K extends keyof Records>(
+    kind: K,
+    id: string,
+    optional = false,
+  ): Records[K] {
     const row = this.db
       .prepare("SELECT value FROM records WHERE kind=? AND id=?")
       .get(kind, id);
-    if (row) return JSON.parse(row.value);
+    if (row) return JSON.parse(row.value as string);
     check(optional, "记录不存在 " + kind);
   }
-  put(kind, obj) {
+  put<K extends keyof Records>(kind: K, obj: Records[K]): Records[K] {
     this.db
       .prepare("INSERT OR REPLACE INTO records VALUES(?,?,?)")
       .run(kind, obj.id, JSON.stringify(obj));
     return obj;
   }
-  del(kind, id) {
+  del(kind: keyof Records, id: string) {
     this.db.prepare("DELETE FROM records WHERE kind=? AND id=?").run(kind, id);
   }
-  append(id, m) {
+  append(id: string, m: Message) {
     this.db
       .prepare("INSERT INTO messages(sid,value) VALUES(?,?)")
       .run(id, JSON.stringify(m));
   }
-  history(id) {
+  history(id: string): Message[] {
     return this.db
       .prepare("SELECT value FROM messages WHERE sid=? ORDER BY seq")
       .all(id)
-      .map((r) => JSON.parse(r.value));
+      .map((r) => JSON.parse(r.value as string));
   }
-  replace(id, items) {
+  replace(id: string, items: Message[]) {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db.prepare("DELETE FROM messages WHERE sid=?").run(id);
@@ -98,7 +109,7 @@ export class Store {
       throw e;
     }
   }
-  search(q) {
+  search(q: string) {
     return this.db
       .prepare(
         "SELECT DISTINCT sid FROM messages WHERE instr(lower(value),lower(?))>0 LIMIT 300",
@@ -106,13 +117,13 @@ export class Store {
       .all(q)
       .map((x) => x.sid);
   }
-  folder(id) {
+  folder(id: string) {
     return secure(this.root, this.get("spaces", id).path);
   }
 }
 const denied =
   /^(?:\.git|\.ssh|\.env(?:\..*)?|\.npmrc|\.data|\.aws|\.gnupg|\.credentials.*|.*\.(?:pem|key))$/i;
-export function secure(root, path = ".") {
+export function secure(root: string, path = ".") {
   check(
     typeof path === "string" && !isAbsolute(path) && !/[:\x00]/.test(path),
     "请使用工作区相对路径",
@@ -141,7 +152,7 @@ export function secure(root, path = ".") {
   check(inside(root, dest), "越出工作区");
   return dest;
 }
-export function list(root, path = ".") {
+export function list(root: string, path = ".") {
   const dir = secure(root, path);
   return readdirSync(dir, { withFileTypes: true })
     .filter((e) => !denied.test(e.name) && (e.isDirectory() || e.isFile()))
@@ -154,7 +165,13 @@ export function list(root, path = ".") {
       (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name),
     );
 }
-export function read(root, path, binary = false) {
+export function read(root: string, path: string, binary: true): Buffer;
+export function read(root: string, path: string, binary?: false): string;
+export function read(
+  root: string,
+  path: string,
+  binary: boolean = false,
+): string | Buffer {
   const file = secure(root, path),
     info = statSync(file);
   check(
@@ -166,7 +183,12 @@ export function read(root, path, binary = false) {
   check(!buf.includes(0), "非文本文件");
   return buf.toString("utf8");
 }
-export function find(root, pattern = "**/*", needle) {
+export function find(
+  root: string,
+  pattern = "**/*",
+  needle?: string,
+  filename?: string,
+) {
   const result = [],
     dirs = ["."];
   let n = 0;
@@ -178,6 +200,11 @@ export function find(root, pattern = "**/*", needle) {
           dirs.push(entry.path);
         continue;
       }
+      if (
+        filename &&
+        !entry.path.toLowerCase().includes(filename.toLowerCase())
+      )
+        continue;
       if (!minimatch(entry.path, pattern, { matchBase: true, dot: true }))
         continue;
       if (!needle) result.push(entry.path);
@@ -197,8 +224,9 @@ export function find(root, pattern = "**/*", needle) {
   }
   return result;
 }
-export function change(root, path, after) {
-  const file = secure(root, required(path, 1024)),
+export function change(root: string, path: string, after: string) {
+  check(required(path, 1024) === path, "文件名不能包含首尾空格");
+  const file = secure(root, path),
     before = existsSync(file) ? read(root, path) : null;
   check(
     typeof after === "string" && Buffer.byteLength(after) <= 2097152,
@@ -214,7 +242,10 @@ export function change(root, path, after) {
       }) ?? "大文件未生成差异",
   };
 }
-export function applyChange(root, { path, before, after }) {
+export function applyChange(
+  root: string,
+  { path, before, after }: Pick<Edit, "path" | "before" | "after">,
+) {
   const file = secure(root, path);
   check(
     (existsSync(file) ? read(root, path) : null) === before,
@@ -229,7 +260,7 @@ export function applyChange(root, { path, before, after }) {
   });
   renameSync(tmp, file);
 }
-export function manage(root, op, path, to) {
+export function manage(root: string, op: string, path: string, to: string) {
   const file = secure(root, required(path));
   check(file !== root, "不能修改工作区根目录");
   if (op === "mkdir") return mkdirSync(file);

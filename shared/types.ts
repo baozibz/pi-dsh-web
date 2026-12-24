@@ -1,0 +1,146 @@
+import type { ImageContent, Message } from "@earendil-works/pi-ai";
+export type Status =
+  "idle" | "running" | "done" | "error" | "aborted" | "interrupted";
+export type Thinking = "off" | "low" | "medium" | "high" | "max";
+export interface Workspace {
+  id: string;
+  name: string;
+  path: string;
+}
+export interface ModelConfig {
+  id: string;
+  endpoint: string;
+  source?: "env" | "deepseek" | "local";
+  key?: string;
+  context: number;
+  vision?: boolean;
+  reasoning?: boolean;
+}
+export interface Options {
+  model: string;
+  mode: "plan" | "normal";
+  permission: "workspace" | "ask";
+  thinking: Thinking;
+  goal: string;
+  preset: string;
+  todos: { text: string; done: boolean }[];
+}
+export interface Session extends Options {
+  id: string;
+  space: string;
+  title: string;
+  status: Status;
+  updated: number;
+  usage: number;
+  requestId?: string;
+  pin?: boolean;
+  archived?: boolean;
+  parent?: string;
+  error?: string;
+  steps?: number;
+  summary?: string;
+  cut?: number;
+  workflow?: { steps: string[]; outputs: StepResult[] };
+}
+export interface StepResult {
+  id: string;
+  status: Status;
+  result: string;
+}
+export interface Prompt {
+  text: string;
+  images?: ImageContent[];
+  steer?: boolean;
+  requestId?: string;
+}
+export interface Task {
+  id: string;
+  name: string;
+  space: string;
+  model: string;
+  prompt: string;
+  state: "on" | "paused" | "ended";
+  next: number;
+  interval?: number;
+  at?: number;
+  cron?: string;
+  zone?: string;
+  running?: boolean;
+  last?: number;
+  session?: string;
+  error?: string;
+}
+export interface Plugin {
+  id: string;
+  name: string;
+  type: "skill" | "preset" | "prompt" | "mcp";
+  enabled: boolean;
+  command?: string;
+  args?: string[];
+  content?: string;
+}
+export interface Edit {
+  id: string;
+  sid: string;
+  path: string;
+  before: string | null;
+  after: string;
+  patch: string;
+  time: number;
+  undone?: boolean;
+}
+export interface Settings {
+  id: string;
+  steps?: number;
+  system?: string;
+  timeout?: number;
+  outputLimit?: number;
+  subModel?: string;
+  mask?: boolean;
+}
+export interface Records {
+  models: ModelConfig;
+  spaces: Workspace;
+  sessions: Session;
+  tasks: Task;
+  plugins: Plugin;
+  changes: Edit;
+  settings: Settings;
+}
+export interface Approval {
+  id: string;
+  sid: string;
+  kind: string;
+  detail: string;
+}
+export interface State {
+  models: (Omit<ModelConfig, "key"> & { secured: boolean })[];
+  spaces: Workspace[];
+  sessions: Session[];
+  tasks: Task[];
+  plugins: Plugin[];
+  settings: Partial<Settings>;
+  platform: string;
+  approvals: Approval[];
+}
+export interface Live {
+  text?: string;
+  thinking?: string;
+  tool?: string;
+}
+export interface History {
+  session: Session;
+  messages: Message[];
+  live: Live;
+  changes: Omit<Edit, "before" | "after">[];
+}
+export interface Attachment {
+  name: string;
+  text?: string;
+  image?: ImageContent;
+}
+export interface FileItem {
+  name: string;
+  path: string;
+  dir: boolean;
+}
