@@ -67,12 +67,12 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | 模块 | 当前可用功能 |
 | --- | --- |
 | 会话 | 流式输出、思考与工具轨迹、停止、排队、插入、搜索、置顶、归档、分支、回退、重试、压缩、导出 Markdown |
-| 工作区 | 新建目录、文件搜索、读写、图片、文档预览、Git 状态与差异、模型修改撤销、交付文件 |
+| 工作区 | 新建目录、文件搜索、读写、图片、文档预览、按回合比对 Git 状态、查看差异、模型修改撤销、交付文件 |
 | Agent | 五套预设、计划预览与执行、权限确认、目标续跑、团队任务依赖、待办、角色、只读委派和顺序工作流 |
 | 扩展 | 本地指令和技能、内置发现目录、MCP stdio 服务配置和探测、可选网页搜索 |
 | 自动化 | 单次、按分钟或 Cron，支持立即运行、暂停、编辑和查看执行会话 |
-| 工具面板 | 多终端、Shell 选择、重连、跨标签页接管输入、会话活动、后台任务、文件、变更、大纲和受限网页查看 |
-| 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、网页工具、用量、快捷键和设备撤销 |
+| 工具面板 | 多终端、Shell 选择、重连、跨标签页接管输入、会话活动、后台任务实时输出、文件、变更、大纲和受限网页查看 |
+| 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、网页工具、用量、快捷键录制和设备撤销 |
 
 与原版的主要差异包括官方账号登录与云同步、远程设备桥接、官方插件市场和 Cordis 插件兼容、桌面原生浏览器及 Office 高保真渲染。Office 预览提取正文或单元格。导入仅恢复导出记录中当前分支的问答文本。工作流按顺序执行只读子会话。未实现完整的 DSH 事件日志、沙盒和所有插件协议。
 
@@ -80,7 +80,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 克隆仓库后，用浏览器打开 [docs/index.html](docs/index.html)，或解压 [docs/guide.zip](docs/guide.zip) 后双击其中的 `index.html`。GitHub 的 HTML 文件页面只展示源文件。正文、跳转、搜索和主题切换都可以离线使用。打开源代码链接需要网络和私有仓库访问权限。
 
-导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 15 章、75 处源码定位。版本固定在 [dc5b359](https://github.com/baozibz/pi-dsh-web/commit/dc5b359141e4e6cc1eecbb7e54b6f390768c1117)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
+导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 15 章、82 处源码定位。版本固定在 [04fcff4](https://github.com/baozibz/pi-dsh-web/commit/04fcff43875183f6b9e998a8ec7584bdcd2cacd6)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
 
 | 目的 | 导读章节 |
 | --- | --- |
@@ -104,13 +104,15 @@ npm run check
 npm test
 npm run real
 npm run smoke
+npm run verify-write
 ```
 
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
 - `npm run real` 实际调用本机 Ollama，默认使用 `qwen2.5:7b`，核对工具读取值和最终回答。
+- `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上通过 16 项测试。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
+本次在 Windows 和 Node.js 24.22 上通过 17 项测试。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[进程和 MCP](server/process.ts) 阅读实现。
 
