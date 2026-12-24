@@ -17,7 +17,7 @@
     "real": "node test/real.ts",
     "preverify-write": "npm run build",
     "verify-write": "node test/real-write.ts",
-    "format": "prettier --write server shared web/app.ts web/preview.ts web/index.html web/styles.css test"
+    "format": "prettier --write server shared web/app.ts web/preview.ts web/keyboard.ts web/index.html web/styles.css test"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",

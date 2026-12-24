@@ -30,6 +30,13 @@
     <div id="app" hidden>
       <div id="backdrop" data-act="sidebar"></div>
       <aside id="side">
+        <div
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="调整左侧栏宽度"
+          data-resize="side"
+        ></div>
         <header>
           <div class="brand">
             <img src="/pi.svg" width="28" />pi <b>HARNESS</b>
@@ -141,6 +148,13 @@
         </section>
       </main>
       <aside id="drawer" hidden>
+        <div
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="调整右侧栏宽度"
+          data-resize="drawer"
+        ></div>
         <header id="tabs"></header>
         <div id="tools"></div>
         <div id="term" hidden></div>

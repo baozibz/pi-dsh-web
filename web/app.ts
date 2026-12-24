@@ -1,3 +1,12 @@
+import {
+  shortcuts,
+  chord,
+  binding,
+  caption,
+  saveBinding,
+  resetBindings,
+  setupResize,
+} from "./keyboard.ts";
 import { createIcons, icons } from "lucide";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -497,7 +506,12 @@ function activityPanel() {
   );
   draw();
 }
+function renderShortcutHints() {
+  $("#fresh").title = caption("new");
+  $('#side [data-act="search"]').title = "搜索会话 · " + caption("search");
+}
 function renderSidebar() {
+  renderShortcutHints();
   html(
     "#shortcuts",
     shortcutPlugins()
@@ -1527,17 +1541,28 @@ function renderPage() {
         '<p class="sub">按会话当前模型汇总，包含工具步骤。切换模型后累计量归入新模型。</p>';
     }
     if (prefsTab === "keys")
-      body = [
-        ["新建会话", "Ctrl + Alt + N"],
-        ["搜索会话", "Ctrl + K"],
-        ["发送消息", "Enter"],
-        ["换行", "Shift + Enter"],
-        ["执行中插入", "Ctrl + Enter"],
-        ["引用文件或会话", "@"],
-        ["指令与技能", "/"],
-      ]
-        .map(([k, v]) => entry("keyboard", k, v))
-        .join("");
+      body =
+        row(btn("resetKeys", "全部恢复默认", "rotate-ccw", "", "outline")) +
+        shortcuts
+          .map((item) =>
+            entry(
+              "keyboard",
+              item.title,
+              caption(item.id),
+              btn("recordKey", "修改", "pencil", item.id) +
+                btn("unbindKey", "", "x", item.id, "", "清除快捷键"),
+            ),
+          )
+          .join("") +
+        [
+          ["发送消息", "Enter"],
+          ["换行", "Shift + Enter"],
+          ["执行中插入", "Ctrl + Enter"],
+          ["引用文件或会话", "@"],
+          ["指令与技能", "/"],
+        ]
+          .map(([k, v]) => entry("keyboard", k, v))
+          .join("");
     html(
       "#page",
       pageHeader("设置", btn("new", "返回对话", "arrow-left")) +
@@ -3112,6 +3137,49 @@ async function action(
     await api("revoke", { id });
     return action("devices");
   }
+  if (act === "recordKey") {
+    dialog(
+      "修改快捷键 · " + shortcuts.find((s) => s.id === id).title,
+      '<p>按下新的组合键。推荐使用 Ctrl 或 Command 加 Alt 和字母。Esc 取消。</p><div id="recording" class="sub">等待输入…</div>',
+    );
+    const record = (e: KeyboardEvent) => {
+      if (
+        !modal.open ||
+        !$("#recording") ||
+        e.key === "Escape" ||
+        e.key === "Tab"
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      const key = chord(e);
+      if (!key) return;
+      try {
+        saveBinding(id, key);
+        modal.close();
+        renderShortcutHints();
+        renderPage();
+        draw();
+      } catch (err) {
+        $("#recording").textContent = err.message;
+      }
+    };
+    modal.addEventListener("keydown", record);
+    modal.addEventListener(
+      "close",
+      () => modal.removeEventListener("keydown", record),
+      { once: true },
+    );
+    return;
+  }
+  if (act === "resetKeys" || act === "unbindKey") {
+    if (act === "resetKeys") resetBindings();
+    else saveBinding(id, "");
+    renderShortcutHints();
+    renderPage();
+    draw();
+    return;
+  }
   if (act === "prefs" || act === "prefsTab") {
     prefsTab = id;
     return navigate("prefs");
@@ -3388,13 +3456,36 @@ document.addEventListener(
   guard(async (e) => {
     if (e.key === "Escape") pop.hidden = true;
     if (modal.open || (e.target as HTMLElement).closest("#term")) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    if (!state || $("#app").hidden || e.isComposing) return;
+    const key = chord(e);
+    const shortcut = key && shortcuts.find((item) => binding(item.id) === key);
+    if (shortcut) {
       e.preventDefault();
-      await searchSessions();
-    }
-    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "n") {
-      e.preventDefault();
-      await action("new");
+      if (e.repeat) return;
+      const id = shortcut.id;
+      if (id === "keys" || id === "preferences") {
+        await action("prefs", id === "keys" ? "keys" : "general");
+        return;
+      }
+      if (
+        ["drawer", "focus", "terminal", "trace"].includes(id) &&
+        view !== "chat"
+      )
+        navigate("chat");
+      if (id === "focus") {
+        promptBox.focus();
+        return;
+      }
+      if (id === "terminal") {
+        await panel("terminal");
+        return;
+      }
+      if (id === "trace" && !sid) {
+        toast("请先打开会话");
+        return;
+      }
+      await action(id);
+      return;
     }
     if (
       e.target === promptBox &&
@@ -3455,6 +3546,7 @@ $("#login").onsubmit = async (e) => {
     $("#login small").textContent = err.message;
   }
 };
+setupResize();
 const launchToken = new URLSearchParams(location.hash.slice(1)).get("token");
 if (launchToken) history.replaceState(null, "", location.pathname);
 boot(launchToken).catch((e) => {

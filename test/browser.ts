@@ -37,6 +37,23 @@ try {
       .click();
   await shot("home");
   console.log((await p.locator("body").innerText()).slice(0, 240));
+  const widthBefore = (await p.locator("#side").boundingBox()).width;
+  await p.locator("[data-resize=side]").press("ArrowRight");
+  assert.equal(
+    (await p.locator("#side").boundingBox()).width,
+    widthBefore + 12,
+  );
+  await p.locator("[data-resize=side]").dblclick();
+  await p.keyboard.press("Control+/");
+  await p.click('[data-act="recordKey"][data-id="sidebar"]');
+  await p.keyboard.press("Control+Alt+N");
+  await p.getByText(/冲突/).waitFor();
+  await p.keyboard.press("Control+Alt+M");
+  await p.waitForSelector("#recording", { state: "hidden" });
+  await p.keyboard.press("Control+Alt+M");
+  await p.waitForSelector("#app.fold");
+  await p.keyboard.press("Control+Alt+M");
+  await click("resetKeys");
   await click("plugins");
   await p.click('#page [data-id="discover"]');
   await click("install", "#page");

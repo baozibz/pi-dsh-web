@@ -1015,3 +1015,43 @@ form footer {
 #tools .entry .grow {
   min-width: 125px;
 }
+[data-resize] {
+  display: none;
+}
+@media (min-width: 1051px) {
+  #side,
+  #drawer {
+    position: relative;
+  }
+  #side {
+    width: min(var(--sideWidth, var(--width)), 28vw);
+  }
+  #drawer {
+    width: min(var(--drawerWidth, clamp(320px, 35vw, 690px)), 48vw);
+  }
+  [data-resize] {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    touch-action: none;
+    cursor: col-resize;
+    z-index: 6;
+  }
+  [data-resize="side"] {
+    right: -4px;
+  }
+  [data-resize="drawer"] {
+    left: -4px;
+  }
+  [data-resize]:hover,
+  [data-resize]:focus-visible {
+    background: var(--blue);
+    opacity: 0.45;
+  }
+  .resizing {
+    cursor: col-resize;
+    user-select: none;
+  }
+}
