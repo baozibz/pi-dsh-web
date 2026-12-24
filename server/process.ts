@@ -27,6 +27,7 @@ export function terminal(
   server: Server,
   verify: (request: IncomingMessage) => boolean,
   store: Store,
+  devices: import("./devices.ts").Devices,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
   server.on("upgrade", (req, socket, head) => {
@@ -35,6 +36,10 @@ export function terminal(
       check(verify(req) && url.pathname === "/terminal", "未授权");
       const cwd = store.folder(url.searchParams.get("space"));
       sockets.handleUpgrade(req, socket, head, (ws) => {
+        ws.on(
+          "close",
+          devices.track(req, () => ws.terminate()),
+        );
         let term: pty.IPty;
         try {
           term = pty.spawn(shell, init, {

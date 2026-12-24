@@ -22,6 +22,7 @@ import {
 } from "./store.ts";
 import { Engine, nextTime } from "./engine.ts";
 import { conversation } from "./import.ts";
+import { writeItem } from "./team.ts";
 import { seedModels, validateModel, complete } from "./models.ts";
 import { terminal, git } from "./process.ts";
 
@@ -43,7 +44,8 @@ check(
   token.length >= 16 && (host === "127.0.0.1" || !!process.env.PI_TOKEN),
   "非本机监听要求显式设置至少 16 字符的 PI_TOKEN",
 );
-const sessionKey = randomBytes(32).toString("hex");
+import { Devices } from "./devices.ts";
+const devices = new Devices();
 function equal(a: unknown, b: string) {
   return (
     typeof a === "string" &&
@@ -56,7 +58,7 @@ function verify(req: IncomingMessage) {
     (!req.headers.origin ||
       new URL(req.headers.origin).host === req.headers.host) &&
     (equal(req.headers.authorization, "Bearer " + token) ||
-      req.headers.cookie?.split(/;\s*/).includes("pi_web=" + sessionKey))
+      devices.authenticated(req))
   );
 }
 const vendor: Record<string, string> = {
@@ -169,6 +171,22 @@ async function api(op: string, a: Record<string, any>) {
         return s.id;
       });
     }
+    case "board":
+      return writeItem(engine, getSession(id), a.item);
+    case "feedback": {
+      const session = getSession(id);
+      const feedback = session.feedback || {};
+      check(db.history(id)[a.index]?.role === "assistant", "只能评价模型回复");
+      if (a.rating === "clear") delete feedback[a.index];
+      else {
+        check(["good", "bad"].includes(a.rating), "无效评价");
+        feedback[a.index] = {
+          rating: a.rating,
+          detail: String(a.detail || "").slice(0, 2000),
+        };
+      }
+      return engine.update(id, { feedback });
+    }
     case "update": {
       const attrs: Partial<Session> = {};
       for (const key of [
@@ -176,6 +194,9 @@ async function api(op: string, a: Record<string, any>) {
         "pin",
         "archived",
         "goal",
+        "goalPaused",
+        "goalRounds",
+        "team",
         "preset",
         "model",
         "permission",
@@ -189,7 +210,17 @@ async function api(op: string, a: Record<string, any>) {
       if ("mode" in attrs)
         check(["plan", "normal"].includes(attrs.mode), "模式无效");
       if ("permission" in attrs)
-        check(["ask", "workspace"].includes(attrs.permission), "权限无效");
+        check(
+          ["ask", "workspace", "read", "full"].includes(attrs.permission),
+          "权限无效",
+        );
+      if ("goalRounds" in attrs)
+        check(
+          Number.isInteger(attrs.goalRounds) &&
+            attrs.goalRounds >= 1 &&
+            attrs.goalRounds <= 5,
+          "目标轮数为 1–5",
+        );
       if (
         ["model", "permission", "mode", "thinking", "preset"].some(
           (k) => k in attrs,
@@ -200,6 +231,7 @@ async function api(op: string, a: Record<string, any>) {
     }
     case "remove":
       askIdle(id);
+      check(!db.all("sessions").some((x) => x.parent === id), "请先处理子会话");
       db.replace(id, []);
       for (const edit of db.all("changes"))
         if (edit.sid === id) db.del("changes", edit.id);
@@ -211,6 +243,7 @@ async function api(op: string, a: Record<string, any>) {
       const copy = engine.create({
         ...s,
         title: "分支 · " + s.title,
+        permission: s.permission === "full" ? "ask" : s.permission,
         parent: undefined,
       });
       db.replace(copy.id, db.history(id).slice(0, a.until));
@@ -222,6 +255,11 @@ async function api(op: string, a: Record<string, any>) {
       check(msgs[a.index]?.role === "user", "只能从用户消息回退");
       db.replace(id, msgs.slice(0, a.index));
       return engine.update(id, {
+        feedback: Object.fromEntries(
+          Object.entries(getSession(id).feedback || {}).filter(
+            ([n]) => Number(n) < a.index,
+          ),
+        ),
         cut: 0,
         summary: "",
         error: "",
@@ -483,6 +521,10 @@ const server = createServer(async (req, res) => {
       });
       res.write(": connected\n\n");
       clients.add(res);
+      res.on(
+        "close",
+        devices.track(req, () => res.end()),
+      );
       res.on("close", () => clients.delete(res));
       return;
     }
@@ -501,17 +543,21 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(data).toString() || "{}");
     if (path === "/api/login") {
       check(equal(body.token, token), "令牌错误");
-      res.setHeader(
-        "Set-Cookie",
-        "pi_web=" + sessionKey + "; HttpOnly; SameSite=Strict; Path=/",
-      );
+      res.setHeader("Set-Cookie", devices.login(req));
       return res.end("{}");
     }
     if (path === "/api/logout") {
+      devices.logout(req);
       res.setHeader(
         "Set-Cookie",
         "pi_web=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
       );
+      return res.end("{}");
+    }
+    if (path === "/api/devices")
+      return res.end(JSON.stringify(devices.list(req)));
+    if (path === "/api/revoke") {
+      devices.revoke(body.id);
       return res.end("{}");
     }
     const result = await api(path.slice(5), body);
@@ -521,7 +567,7 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }));
   }
 });
-terminal(server, verify, db);
+terminal(server, verify, db, devices);
 setInterval(() => engine.tick(), 2000).unref();
 setInterval(() => {
   for (const c of clients) c.write(": keepalive\n\n");

@@ -79,6 +79,102 @@ async function setup(t: import("node:test").TestContext) {
   const { id } = await app.api("new", { space: "default", permission: "ask" });
   return { ...app, calls, id };
 }
+test("device login, revocation and replay", async (t) => {
+  const { api, token, url } = await setup(t);
+  const login = await fetch(url + "/api/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const state = () =>
+    fetch(url + "/api/state", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: "{}",
+    });
+  assert.equal((await state()).status, 200);
+  const [device] = await api("devices");
+  assert.ok(device.id && !JSON.stringify(device).includes(token));
+  await api("revoke", { id: device.id });
+  assert.equal((await state()).status, 401);
+});
+test("import selected text branch and feedback without replaying tools", async (t) => {
+  const { api } = await setup(t);
+  const file = {
+    title: "import",
+    current_message_id: 2,
+    messages: [
+      {
+        id: 1,
+        parent_id: null,
+        role: "USER",
+        fragments: [{ type: "REQUEST", content: "question" }],
+      },
+      {
+        id: 2,
+        parent_id: 1,
+        role: "ASSISTANT",
+        fragments: [
+          { type: "RESPONSE", content: "answer" },
+          { type: "TOOL_SEARCH", content: "ignored" },
+        ],
+      },
+      {
+        id: 3,
+        parent_id: 1,
+        role: "ASSISTANT",
+        fragments: [{ type: "RESPONSE", content: "other branch" }],
+      },
+    ],
+  };
+  const [id] = await api("import", {
+    files: [file],
+    space: "default",
+    model: "mock",
+  });
+  await api("feedback", { id, index: 1, rating: "good" });
+  const h = await api("history", { id });
+  assert.equal(h.session.feedback[1].rating, "good");
+  assert.equal(h.messages.length, 2);
+  assert.equal(h.messages[1].content[0].text, "answer");
+  file.messages[0].parent_id = 2;
+  await assert.rejects(
+    api("import", { files: [file], space: "default", model: "mock" }),
+  );
+});
+test("team dependencies, goal rounds and explicit read-only mode", async (t) => {
+  const { api, id, calls, wait } = await setup(t);
+  await api("update", {
+    id,
+    team: true,
+    goal: "ship",
+    goalRounds: 2,
+    permission: "read",
+  });
+  const first = await api("board", { id, item: { title: "part one" } });
+  const second = await api("board", {
+    id,
+    item: { title: "part two", dependency: first.id },
+  });
+  await assert.rejects(
+    api("board", { id, item: { id: first.id, dependency: second.id } }),
+  );
+  await assert.rejects(
+    api("board", { id, item: { id: second.id, status: "active" } }),
+  );
+  await api("board", { id, item: { id: first.id, status: "done" } });
+  await api("board", { id, item: { id: second.id, status: "active" } });
+  await api("prompt", { id, text: "proceed" });
+  await wait(id);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].tools.some((t) => t.function.name === "team_tasks"));
+  assert.ok(!calls[0].tools.some((t) => t.function.name === "write"));
+  await api("update", { id, goalPaused: true });
+  await api("prompt", { id, text: "next" });
+  await wait(id);
+  assert.equal(calls.length, 3);
+});
 test("access, model credentials, scoped files and stale edits", async (t) => {
   const { api, url } = await setup(t);
   assert.equal((await fetch(url + "/api/state")).status, 401);

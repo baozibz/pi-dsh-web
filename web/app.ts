@@ -504,7 +504,12 @@ function selectors() {
     b.insertAdjacentHTML("beforeend", icon("chevron-down"));
   chooser(
     "#permission",
-    s.permission === "ask" ? "修改前询问" : "工作区内修改",
+    {
+      ask: "修改前询问",
+      read: "仅可查看",
+      workspace: "工作区内修改",
+      full: "完全权限",
+    }[s.permission],
     "shield-check",
   );
   chooser("#model", s.model, "");
@@ -694,6 +699,24 @@ function renderMessage(m: Message, i: number) {
   const user = m.role === "user";
   const actions =
     btn("copy", "", "copy", i, "", "复制") +
+    (!user
+      ? btn(
+          "rateGood",
+          "",
+          "thumbs-up",
+          i,
+          current().feedback?.[i]?.rating === "good" ? "selected" : "",
+          "好的回答",
+        ) +
+        btn(
+          "rateBad",
+          "",
+          "thumbs-down",
+          i,
+          current().feedback?.[i]?.rating === "bad" ? "selected" : "",
+          "有问题的回答",
+        )
+      : "") +
     btn("quote", "", "quote", i, "", "引用消息") +
     btn("branch", "", "git-fork", i, "", "从这里分支") +
     (user
@@ -973,7 +996,7 @@ function renderPage() {
                   (t.interval ? "每 " + t.interval + " 分钟" : "单次")) +
                 (t.state === "on" ? " · 下次 " + time(t.next) : "") +
                 (t.error ? " · " + t.error : ""),
-              (t.session ? btn("session", "查看记录", "", t.session) : "") +
+              (t.session ? btn("taskLog", "查看记录", "", t.id) : "") +
                 btn("runTask", "", "play", t.id, "", "立即运行") +
                 btn(
                   "toggleTask",
@@ -1314,6 +1337,7 @@ function closeDrawer() {
   )
     return false;
   editFile = null;
+  releasePreview();
   tab = "";
   $("#drawer").hidden = true;
   socket?.close();
@@ -1907,6 +1931,7 @@ async function action(
       ["pin", item.pin ? "取消置顶" : "置顶", "pin", id],
       ["fork", "分支会话", "git-fork", id],
       ["export", "导出 Markdown", "download", id],
+      ["log", "下载会话日志", "file-json", id],
       ["archive", item.archived ? "取消归档" : "归档", "archive", id],
       null,
       ["remove", "删除会话", "trash-2", id, "danger"],
@@ -1933,6 +1958,33 @@ async function action(
     });
     await refresh();
     return openSession(copy.id);
+  }
+  if (act === "log") {
+    const data = await api("history", { id });
+    download("pi-" + id + ".json", JSON.stringify(data, null, 2));
+    return;
+  }
+  if (act === "rateGood" || act === "rateBad") {
+    const rating = act === "rateGood" ? "good" : "bad";
+    const save = async (detail: string) => {
+      await api("feedback", {
+        id: sid,
+        index: Number(id),
+        rating: s.feedback?.[+id]?.rating === rating ? "clear" : rating,
+        detail,
+      });
+      await refresh();
+      renderThread();
+    };
+    if (rating === "good" || s.feedback?.[+id]?.rating === "bad")
+      await save("");
+    else
+      dialog(
+        "反馈 · 仅保存在本机",
+        field("问题详情", "detail", "", "area"),
+        (a) => save(a.detail),
+      );
+    return;
   }
   if (act === "copy" || act === "copyCode") {
     await navigator.clipboard.writeText(
@@ -2077,6 +2129,13 @@ async function action(
     return dialog(
       "子会话与工作流",
       row(
+        btn(
+          "team",
+          s.team ? "共享任务板" : "开启团队协作",
+          "users",
+          "",
+          "outline",
+        ),
         btn("child", "新建只读子会话", "bot", "", "outline"),
         btn("workflow", "运行工作流", "network", "", "outline"),
       ) +
@@ -2090,6 +2149,87 @@ async function action(
             ),
           )
           .join(""),
+    );
+  }
+  if (act === "team" || act === "toggleTeam") {
+    if (!sid) {
+      const session = await api("new", { ...draft, title: "团队协作", space });
+      await openSession(session.id);
+    }
+    if (act === "toggleTeam" || !current().team)
+      await update({ team: !current().team });
+    const root = current();
+    const board = root.board || [];
+    if (!root.team) {
+      modal.close();
+      return;
+    }
+    return dialog(
+      "共享任务板",
+      row(
+        btn("boardItem", "添加任务", "plus", "", "primary"),
+        btn("child", "新增成员", "user-plus"),
+        btn("toggleTeam", "关闭团队协作"),
+      ) +
+        board
+          .map((t) =>
+            entry(
+              t.status === "done" ? "check-circle" : "circle",
+              t.title,
+              (t.dependency &&
+              board.find((d) => d.id === t.dependency)?.status !== "done"
+                ? "被依赖阻塞"
+                : { active: "进行中", done: "已完成", pending: "待处理" }[
+                    t.status
+                  ]) +
+                " · " +
+                (byId("sessions", t.assignee)?.title || "未分配"),
+              btn("boardItem", "编辑", "", t.id),
+            ),
+          )
+          .join(""),
+    );
+  }
+  if (act === "boardItem") {
+    const item = s.board?.find((t) => t.id === id);
+    const members = state.sessions
+      .filter((t) => t.id === sid || t.parent === sid)
+      .map((t) => ({ id: t.id, name: t.title }));
+    return dialog(
+      "共享任务",
+      field("任务", "title", item?.title, "text", "required") +
+        select(
+          "负责人",
+          "assignee",
+          [{ id: "", name: "未分配" }, ...members],
+          item?.assignee || "",
+        ) +
+        select(
+          "前置任务",
+          "dependency",
+          [
+            { id: "", name: "无" },
+            ...(s.board || [])
+              .filter((t) => t.id !== id)
+              .map((t) => ({ id: t.id, name: t.title })),
+          ],
+          item?.dependency || "",
+        ) +
+        select(
+          "状态",
+          "status",
+          [
+            { id: "pending", name: "待处理" },
+            { id: "active", name: "进行中" },
+            { id: "done", name: "已完成" },
+          ],
+          item?.status || "pending",
+        ),
+      async (a) => {
+        await api("board", { id: sid, item: { id, ...a } });
+        await refresh();
+        await action("team");
+      },
     );
   }
   if (act === "child" || act === "workflow") {
@@ -2161,12 +2301,21 @@ async function action(
   if (act === "effort") return update({ thinking: id as Options["thinking"] });
   if (act === "permission")
     return menu(el, [
+      ["perm", "仅可查看", "eye", "read"],
       ["perm", "修改前询问", "shield", "ask"],
       ["perm", "工作区内修改", "shield-check", "workspace"],
+      ["perm", "完全权限", "shield-alert", "full", "danger"],
     ]);
   if (act === "perm") {
-    await update({ permission: id === "workspace" ? "workspace" : "ask" });
-    localStorage.permission = id;
+    if (
+      id === "full" &&
+      !confirm(
+        "本会话的模型将无需逐次审批便能以服务账户执行命令，包括访问工作区之外的文件。仅在隔离环境中启用。确认继续？",
+      )
+    )
+      return;
+    await update({ permission: id as Options["permission"] });
+    localStorage.permission = id === "full" ? "workspace" : id;
     return;
   }
   if (act === "mode")
@@ -2198,8 +2347,21 @@ async function action(
   if (act === "goal")
     return dialog(
       "会话目标",
-      field("目标将加入后续每轮请求，清空可结束", "goal", s.goal, "area"),
-      (a) => update({ goal: a.goal }),
+      field("目标将加入后续每轮请求，清空可结束", "goal", s.goal, "area") +
+        field(
+          "每次发送最多自动推进轮数（1 至 5）",
+          "goalRounds",
+          s.goalRounds || 1,
+          "number",
+          'min="1" max="5"',
+        ) +
+        field("暂停目标", "goalPaused", !!s.goalPaused, "check"),
+      (a) =>
+        update({
+          goal: a.goal,
+          goalPaused: a.goalPaused,
+          goalRounds: Number(a.goalRounds),
+        }),
     );
   if (act === "todo")
     return dialog(
@@ -2245,6 +2407,7 @@ async function action(
       ["prefs", "用量统计", "chart-column", "usage"],
       ["prefs", "快捷键", "keyboard", "keys"],
       ["import", "导入聊天记录", "file-input"],
+      ["devices", "已连接设备", "monitor-smartphone"],
       ["filterSet", "已归档会话", "archive", "archived"],
     ]);
   if (act === "import")
@@ -2264,6 +2427,33 @@ async function action(
       },
       "导入",
     );
+  if (act === "devices") {
+    const devices: {
+      id: string;
+      name: string;
+      last: number;
+      current: boolean;
+    }[] = await api("devices");
+    dialog(
+      "已连接设备",
+      '<p class="sub">仅列出此服务的浏览器会话。撤销会关闭对应的事件流和终端。持有访问令牌的设备可重新登录。</p>' +
+        devices
+          .map((d) =>
+            entry(
+              "monitor",
+              d.current ? "当前浏览器" : "浏览器 · " + time(d.last),
+              d.name,
+              d.current ? "" : btn("revoke", "断开", "", d.id, "danger"),
+            ),
+          )
+          .join(""),
+    );
+    return;
+  }
+  if (act === "revoke") {
+    await api("revoke", { id });
+    return action("devices");
+  }
   if (act === "prefs" || act === "prefsTab") {
     prefsTab = id;
     return navigate("prefs");
@@ -2309,6 +2499,21 @@ async function action(
     return renderPage();
   }
   if (act === "createTask") return taskDialog(id);
+  if (act === "taskLog")
+    return dialog(
+      "任务执行记录",
+      state.sessions
+        .filter((s) => s.taskId === id || s.id === byId("tasks", id).session)
+        .map((s) =>
+          entry(
+            "clock",
+            s.title,
+            time(s.updated) + " · " + s.status,
+            btn("session", "打开", "", s.id),
+          ),
+        )
+        .join("") || empty("暂无记录"),
+    );
   if (["runTask", "toggleTask", "deleteTask"].includes(act)) {
     if (act === "deleteTask" && !confirm("删除自动化任务？")) return;
     await api("taskAction", {

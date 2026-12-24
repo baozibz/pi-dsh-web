@@ -19,13 +19,26 @@ export interface ModelConfig {
 export interface Options {
   model: string;
   mode: "plan" | "normal";
-  permission: "workspace" | "ask";
+  permission: "workspace" | "ask" | "read" | "full";
   thinking: Thinking;
   goal: string;
   preset: string;
   todos: { text: string; done: boolean }[];
 }
+export interface BoardItem {
+  id: string;
+  title: string;
+  assignee: string;
+  dependency: string;
+  status: "pending" | "active" | "done";
+}
 export interface Session extends Options {
+  board?: BoardItem[];
+  team?: boolean;
+  goalPaused?: boolean;
+  goalRounds?: number;
+  feedback?: Record<number, { rating: "good" | "bad"; detail: string }>;
+  taskId?: string;
   id: string;
   space: string;
   title: string;

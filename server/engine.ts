@@ -32,6 +32,7 @@ import {
   applyChange,
 } from "./store.ts";
 import { Jobs, Mcp } from "./process.ts";
+import { teamRoot, writeItem } from "./team.ts";
 
 const str = { type: "string" },
   flag = { type: "boolean" };
@@ -148,12 +149,18 @@ export class Engine {
       updated: Date.now(),
       model,
       status: "idle",
-      permission: args.permission === "ask" ? "ask" : "workspace",
+      permission: ["ask", "read", "full"].includes(args.permission)
+        ? args.permission
+        : "workspace",
       mode: args.mode === "plan" ? "plan" : "normal",
       parent: args.parent,
       thinking: args.thinking || "off",
       preset: args.preset || "",
       goal: args.goal || "",
+      team: !!args.team,
+      goalPaused: !!args.goalPaused,
+      goalRounds: Math.min(5, Math.max(1, Number(args.goalRounds) || 1)),
+      taskId: args.taskId,
       todos: Array.isArray(args.todos) ? args.todos : [],
       usage: 0,
     };
@@ -202,6 +209,7 @@ export class Engine {
     try {
       const session = this.create({
         ...task,
+        taskId: id,
         title: task.name,
         permission: "ask",
       });
@@ -347,7 +355,7 @@ export class Engine {
   async tools(s: Session, model: ModelConfig): Promise<AgentTool[]> {
     const root = this.db.folder(s.space),
       db = this.db;
-    const readOnly = s.mode === "plan" || s.parent;
+    const readOnly = s.mode === "plan" || s.permission === "read" || s.parent;
     const save = async (path: string, text: string, signal: AbortSignal) => {
       const edit = change(root, path, text);
       if (s.permission === "ask")
@@ -470,6 +478,23 @@ export class Engine {
           };
         },
       });
+    if (teamRoot(this, s).team) {
+      items.push(
+        tool(
+          "team_tasks",
+          "List the team's shared tasks and dependencies",
+          {},
+          () => teamRoot(this, s).board ?? [],
+        ),
+        tool(
+          "team_assign",
+          "Create a task or update an existing task, optional dependency and assignee session ids",
+          { id: str, title: str, status: str, dependency: str, assignee: str },
+          (a) => writeItem(this, s, a),
+          ["title"],
+        ),
+      );
+    }
     if (!readOnly) {
       items.push(
         tool(
@@ -500,7 +525,8 @@ export class Engine {
           "Run a command after user approval. Set background to true for long tasks.",
           { command: str, background: flag },
           async (a, signal) => {
-            await this.ask(s, "执行命令", a.command, signal);
+            if (s.permission !== "full")
+              await this.ask(s, "执行命令", a.command, signal);
             signal?.throwIfAborted();
             const job = this.jobs.start(
               root,
@@ -763,7 +789,15 @@ export class Engine {
           : "",
         prefs.system,
         s.preset,
-        s.goal ? "Goal: " + s.goal : "",
+        s.goal && !s.goalPaused
+          ? "Goal: " +
+            s.goal +
+            ". When achieved, call update_goal with an empty string."
+          : "",
+        teamRoot(this, s).team
+          ? "Use team_tasks and team_assign to coordinate shared tasks. Your session ID is " +
+            s.id
+          : "",
         s.todos.length ? "Checklist: " + JSON.stringify(s.todos) : "",
         ...plugins,
         rules,
@@ -819,6 +853,22 @@ export class Engine {
       });
       check(!input.images?.length || model.vision, "请选择支持图片的模型");
       await agent.prompt(text, input.images);
+      for (let round = 1; round < (s.goalRounds || 1); round++) {
+        const current = this.session(id);
+        if (
+          run.cancel ||
+          run.error ||
+          !current.goal ||
+          current.goalPaused ||
+          s.mode === "plan" ||
+          s.parent ||
+          steps >= (prefs.steps || 24)
+        )
+          break;
+        await agent.prompt(
+          "继续推进目标，完成后清除目标。当前目标：" + current.goal,
+        );
+      }
     } catch (e) {
       run.error = e.message;
     } finally {
