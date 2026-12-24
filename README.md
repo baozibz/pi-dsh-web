@@ -4,6 +4,10 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
+[逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+
+![Pi 工作台首页](assets/home.png)
+
 ## 本地启动
 
 准备 Node.js 24.9 或更高版本、npm、Git。默认模型使用 Ollama 的 OpenAI 兼容接口。先用 `ollama list` 确认本机已有模型。未安装默认模型时可以运行 `ollama pull qwen2.5:7b`。若服务未运行，在另一个终端执行 `ollama serve`。
@@ -20,6 +24,8 @@ npm start
 1. 通过右上角面板，在默认工作区创建 `note.txt`，输入随机编号并保存。
 2. 发送「用 read 工具读取 note.txt，原样返回里面的编号」。
 3. 展开工具结果核对编号，切换到轨迹查看参数与返回值，再刷新页面检查历史。
+
+![本机 Qwen3 使用 Pi 工具读取随机编号的浏览器实测](assets/chat.png)
 
 ## 接入模型
 
@@ -62,13 +68,34 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | --- | --- |
 | 会话 | 流式输出、思考与工具轨迹、停止、排队、插入、搜索、置顶、归档、分支、回退、重试、压缩、导出 Markdown |
 | 工作区 | 新建目录、文件搜索、读写、图片、文档预览、Git 状态与差异、模型修改撤销、交付文件 |
-| Agent | 标准与计划模式、权限确认、目标、待办、角色、子会话委派、顺序工作流 |
+| Agent | 五套预设、计划预览与执行、权限确认、目标续跑、团队任务依赖、待办、角色、只读委派和顺序工作流 |
 | 扩展 | 本地指令和技能、内置发现目录、MCP stdio 服务配置和探测、可选网页搜索 |
 | 自动化 | 单次、按分钟或 Cron，支持立即运行、暂停、编辑和查看执行会话 |
-| 工具面板 | 交互终端、后台任务、文件、变更、大纲、受限网页查看 |
-| 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、用量和快捷键 |
+| 工具面板 | 多终端、Shell 选择、重连、跨标签页接管输入、会话活动、后台任务、文件、变更、大纲和受限网页查看 |
+| 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、网页工具、用量、快捷键和设备撤销 |
 
 与原版的主要差异包括官方账号登录与云同步、远程设备桥接、官方插件市场和 Cordis 插件兼容、桌面原生浏览器及 Office 高保真渲染。Office 预览提取正文或单元格。导入仅恢复导出记录中当前分支的问答文本。工作流按顺序执行只读子会话。未实现完整的 DSH 事件日志、沙盒和所有插件协议。
+
+## 中文实现导读
+
+克隆仓库后，用浏览器打开 [docs/index.html](docs/index.html)，或解压 [docs/guide.zip](docs/guide.zip) 后双击其中的 `index.html`。GitHub 的 HTML 文件页面只展示源文件。正文、跳转、搜索和主题切换都可以离线使用。打开源代码链接需要网络和私有仓库访问权限。
+
+导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 15 章、75 处源码定位。版本固定在 [dc5b359](https://github.com/baozibz/pi-dsh-web/commit/dc5b359141e4e6cc1eecbb7e54b6f390768c1117)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
+
+| 目的 | 导读章节 |
+| --- | --- |
+| 快速运行、登录和排查连接 | 第 1–3 章 |
+| 跟踪 Pi 如何处理事件、预设、审批和文件 | 第 4–7 章 |
+| 理解历史、团队工作流、终端、任务和 MCP | 第 8–12 章 |
+| 重现模型验证、了解容器模板和实现差异 | 第 13–15 章 |
+
+使用已安装的 repo-guide 更新文档时，先修改根目录 `guide.json` 中的版本和引用，然后在项目根目录运行以下命令。示例采用 Codex 默认技能目录。
+
+```powershell
+$builder = "$HOME/.codex/skills/repo-guide/scripts/build.py"
+python -X utf8 $builder guide.json . docs --check
+python -X utf8 $builder guide.json . docs
+```
 
 ## 测试与源码
 
@@ -82,6 +109,8 @@ npm run smoke
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
 - `npm run real` 实际调用本机 Ollama，默认使用 `qwen2.5:7b`，核对工具读取值和最终回答。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
+
+本次在 Windows 和 Node.js 24.22 上通过 16 项测试。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[进程和 MCP](server/process.ts) 阅读实现。
 

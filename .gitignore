@@ -12,3 +12,4 @@ node_modules/
 coverage/
 test-results/
 web/app.js
+!docs/guide.zip
