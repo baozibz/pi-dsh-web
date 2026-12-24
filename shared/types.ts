@@ -17,6 +17,8 @@ export interface ModelConfig {
   reasoning?: boolean;
 }
 export interface Options {
+  profile?: import("./catalog.ts").Profile;
+  sessionFeedback?: string;
   model: string;
   mode: "plan" | "normal";
   permission: "workspace" | "ask" | "read" | "full";
@@ -110,6 +112,8 @@ export interface Settings {
   outputLimit?: number;
   subModel?: string;
   mask?: boolean;
+  recommendations?: boolean;
+  defaultProfile?: import("./catalog.ts").Profile;
   searchUrl?: string;
   searchCount?: number;
   searchLimit?: number;

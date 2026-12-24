@@ -396,3 +396,35 @@ test("web search settings survive general preferences and constrain model tools"
   assert.ok(!exposed().includes("web_search"));
   assert.ok(exposed().includes("web_fetch"));
 });
+test("preset changes expose distinct capabilities and never bypass planning", async (t) => {
+  const { api, id, calls, wait } = await setup(t);
+  await api("settings", { defaultProfile: "chat", steps: 4 });
+  assert.equal((await api("new", { space: "default" })).profile, "chat");
+  for (const [profile, wanted, excluded] of [
+    ["chat", "web_fetch", "read"],
+    ["minimal", "read", "web_fetch"],
+    ["batch", "batch_read", "create_extension"],
+    ["extensions", "create_extension", "batch_read"],
+    ["standard", "plugin_list", "create_extension"],
+  ]) {
+    await api("update", { id, profile });
+    await api("prompt", { id, text: profile });
+    await wait(id);
+    const names = calls.at(-1).tools.map((x) => x.function.name);
+    assert.ok(names.includes(wanted), profile + " " + names.join(","));
+    assert.ok(!names.includes(excluded));
+  }
+  await api("update", { id, profile: "extensions", mode: "plan" });
+  await api("prompt", { id, text: "plan" });
+  await wait(id);
+  assert.ok(
+    !calls
+      .at(-1)
+      .tools.some((x) =>
+        ["create_extension", "plugin_install", "write"].includes(
+          x.function.name,
+        ),
+      ),
+  );
+  await assert.rejects(api("update", { id, profile: "invalid" }));
+});

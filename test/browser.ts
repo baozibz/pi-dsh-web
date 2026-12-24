@@ -47,7 +47,9 @@ try {
   await p.waitForSelector("#shortcuts button");
   await click("space", "#side");
   await click("browseSpace");
-  await p.waitForFunction(()=>document.querySelector<HTMLInputElement>("[name=path]").value===".")
+  await p.waitForFunction(
+    () => document.querySelector<HTMLInputElement>("[name=path]").value === ".",
+  );
   await p.keyboard.press("Escape");
   await click("tasks");
   await shot("tasks");

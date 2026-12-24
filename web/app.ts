@@ -352,6 +352,7 @@ function resetDraft() {
       state.models.find((x) => x.id === localStorage.model)?.id ||
       state.models[0].id,
     mode: "normal",
+    profile: state.settings.defaultProfile || "standard",
     permission: localStorage.permission || "workspace",
     thinking: "off",
     preset: "",
@@ -619,7 +620,13 @@ function selectors() {
   html(
     "#selectors",
     (!sid ? btn("chooseSpace", spaceOf(space).name, "folder-open") : "") +
-      btn("mode", s.mode === "plan" ? "计划模式" : "标准模式", "shapes") +
+      btn(
+        "mode",
+        s.mode === "plan"
+          ? "计划模式"
+          : profiles.find((p) => p.id === s.profile)?.name || "标准模式",
+        "shapes",
+      ) +
       (s.preset ? btn("preset", "自定义角色", "user") : "") +
       (s.goal ? btn("goal", s.goal.slice(0, 24), "target") : ""),
   );
@@ -754,6 +761,47 @@ const think = (value: string) =>
   value
     ? "<details><summary>思考过程</summary>" + textBlock(value) + "</details>"
     : "";
+function closingCards(i: number, text: string) {
+  if (!text || hasRun() || i !== messages.length - 1) return "";
+  const changed = changes.filter(
+    (c) =>
+      !c.undone &&
+      c.time >=
+        (messages.slice(0, i).findLast((m) => m.role === "user")?.timestamp ||
+          0),
+  );
+  let result = changed.length
+    ? row(
+        btn(
+          "panel",
+          "查看改动 · " + new Set(changed.map((c) => c.path)).size + " 个文件",
+          "file-diff",
+          "changes",
+          "outline",
+        ),
+      )
+    : "";
+  if (
+    state.settings.recommendations === false ||
+    localStorage["hideCard:" + sid] === String(i)
+  )
+    return result;
+  const idx = catalog.findIndex(
+    (p, k) =>
+      !state.plugins.some((x) => x.name === p.name) &&
+      [/(代码|改动|审查|diff)/i, /(测试|验证|test)/i, /中文/][k]?.test(text),
+  );
+  if (idx >= 0 || text.length > 450) {
+    result +=
+      '<div class="row wrap suggestion">' +
+      (idx >= 0
+        ? btn("install", "安装插件 · " + catalog[idx].name, "blocks", idx)
+        : btn("saveReply", "创建 Markdown 页面", "file-plus", i)) +
+      btn("hideCard", "", "x", i, "", "忽略建议") +
+      "</div>";
+  }
+  return result;
+}
 function renderMessage(m: Message, i: number) {
   const parts = content(m),
     text = mask(textOf(m));
@@ -861,6 +909,7 @@ function renderMessage(m: Message, i: number) {
         actions +
         "</div>"
       : "") +
+    (!user ? closingCards(i, text) : "") +
     "</article>"
   );
 }
@@ -1171,24 +1220,7 @@ function events() {
     await loadHistory();
   });
 }
-const catalog = [
-  {
-    name: "代码审阅",
-    type: "preset",
-    content: "审阅当前变更，按影响程度报告可复现的问题、文件位置和验证步骤。",
-  },
-  {
-    name: "测试设计",
-    type: "skill",
-    content:
-      "结合当前工作区和需求，列出可观察的验收条件，覆盖边界、拒绝和重试路径。",
-  },
-  {
-    name: "中文协作",
-    type: "prompt",
-    content: "使用简体中文回答。解释主要改动和实测结果，保留命令与 API 原名。",
-  },
-];
+import { catalog, profiles, validProfile } from "../shared/catalog.ts";
 const types = {
   mcp: "MCP 服务",
   prompt: "全局指令",
@@ -1384,6 +1416,18 @@ function renderPage() {
             { id: "dark", name: "深色" },
           ],
           localStorage.theme || "auto",
+        ) +
+        select(
+          "新会话默认预设",
+          "defaultProfile",
+          [...profiles],
+          state.settings.defaultProfile || "standard",
+        ) +
+        field(
+          "回答后提供本地创建和插件建议",
+          "recommendations",
+          state.settings.recommendations !== false,
+          "check",
         ) +
         field(
           "最大推理步骤",
@@ -1708,7 +1752,7 @@ async function openFile(path: string) {
       btn("backFiles", "", "arrow-left", "", "", "返回"),
       '<span class="grow clip">' + esc(path) + "</span>",
       btn("downloadFile", "", "download", path, "", "下载"),
-      image || !binary ? btn("fileRef", "", "at-sign", path, "", "引用") : "",
+      ext !== "pdf" ? btn("fileRef", "", "at-sign", path, "", "引用") : "",
       ["md", "markdown", "html", "htm"].includes(ext)
         ? btn("preview", "", "eye", path, "", "预览")
         : "",
@@ -2002,6 +2046,16 @@ async function attach(input: FileList) {
         image: { type: "image", mimeType: f.type, data },
       });
     } else {
+      if (/\.(docx|xlsx|pptx)$/i.test(f.name)) {
+        const data = await new Promise<string>((ok, fail) => {
+          const r = new FileReader();
+          r.onload = () => ok(String(r.result).split(",")[1]);
+          r.onerror = fail;
+          r.readAsDataURL(f);
+        });
+        files.push({ name: f.name, text: officeText(data, f.name) });
+        continue;
+      }
       const text = await f.text();
       if (text.includes("\0") || text.length > 60000) {
         toast("仅支持图片与不超过 6 万字符的文本");
@@ -2011,6 +2065,17 @@ async function attach(input: FileList) {
     }
   }
   renderFiles();
+}
+function officeText(data: string, name: string) {
+  const doc = office(data, name.split(".").pop().toLowerCase());
+  return [...doc.querySelectorAll("h3,p,tr")]
+    .map((n) =>
+      n.tagName === "TR"
+        ? [...n.children].map((c) => c.textContent).join("\t")
+        : n.textContent,
+    )
+    .join("\n")
+    .slice(0, 60000);
 }
 async function reference(kind: string, id: string) {
   if (kind === "chat") {
@@ -2022,6 +2087,9 @@ async function reference(kind: string, id: string) {
         .join("\n")
         .slice(-28000),
     });
+  } else if (/\.(docx|xlsx|pptx)$/i.test(id)) {
+    const { data } = await api("image", { space, path: id });
+    files.push({ name: id, text: officeText(data, id) });
   } else if (/\.(png|jpg|jpeg|webp|gif)$/i.test(id)) {
     const { data } = await api("image", { space, path: id });
     files.push({
@@ -2043,6 +2111,9 @@ async function reference(kind: string, id: string) {
   promptBox.focus();
 }
 const commands = [
+  ["model", "/model  选择模型", "cpu"],
+  ["sessionFeedback", "/feedback  会话反馈", "message-square"],
+  ["permission", "/permission  权限", "shield"],
   ["agents", "/team  子会话与工作流", "network"],
   ["goal", "/goal  设定目标", "target"],
   ["todo", "/todo  待办清单", "list-checks"],
@@ -2217,6 +2288,9 @@ async function action(
   const s = current();
   if (
     [
+      "model",
+      "sessionFeedback",
+      "permission",
       "goal",
       "todo",
       "compact",
@@ -2352,6 +2426,9 @@ async function action(
       ["fork", "分支会话", "git-fork", id],
       ["export", "导出 Markdown", "download", id],
       ["log", "下载会话日志", "file-json", id],
+      ...(sid === id
+        ? [["sessionFeedback", "会话反馈", "message-square", id]]
+        : []),
       ["archive", item.archived ? "取消归档" : "归档", "archive", id],
       null,
       ["remove", "删除会话", "trash-2", id, "danger"],
@@ -2383,6 +2460,17 @@ async function action(
     const data = await api("history", { id });
     download("pi-" + id + ".json", JSON.stringify(data, null, 2));
     return;
+  }
+  if (act === "sessionFeedback") {
+    if (!sid) throw Error("请先发送消息");
+    return dialog(
+      "会话反馈 · 仅保存在本机",
+      field("意见", "detail", s.sessionFeedback || "", "area"),
+      async (a) => {
+        await update({ sessionFeedback: a.detail });
+        toast("已保存反馈");
+      },
+    );
   }
   if (act === "rateGood" || act === "rateBad") {
     const rating = act === "rateGood" ? "good" : "bad";
@@ -2804,12 +2892,22 @@ async function action(
   }
   if (act === "mode")
     return menu(el, [
-      ["setMode", "标准模式", "shapes", "normal"],
+      ...profiles.map((p) => [
+        "setProfile",
+        p.name,
+        p.id === (s.profile || "standard") && s.mode !== "plan"
+          ? "check"
+          : "shapes",
+        p.id,
+      ]),
+      null,
       ["setMode", "计划模式 · 只读", "map", "plan"],
       ["preset", "Agent 角色", "bot"],
     ]);
   if (act === "plan")
     return update({ mode: s.mode === "plan" ? "normal" : "plan" });
+  if (act === "setProfile" && validProfile(id))
+    return update({ mode: "normal", profile: id });
   if (act === "setMode")
     return update({ mode: id === "plan" ? "plan" : "normal" });
   if (act === "preset") {
@@ -2993,11 +3091,14 @@ async function action(
       timeout: $("[name=timeout]").value,
       outputLimit: $("[name=outputLimit]").value,
       mask: $("[name=mask]").checked,
+      recommendations: $("[name=recommendations]").checked,
+      defaultProfile: $("[name=defaultProfile]").value,
     };
     localStorage.theme = $("[name=theme]").value;
     theme();
     await api("settings", args);
     await refresh();
+    if (!sid) draft.profile = args.defaultProfile as Options["profile"];
     return toast("设置已保存");
   }
   if (act === "logout") {
@@ -3055,9 +3156,15 @@ async function action(
     return navigate("plugins");
   }
   if (act === "addPlugin") return pluginDialog(id);
+  if (act === "hideCard") {
+    localStorage["hideCard:" + sid] = id;
+    renderThread();
+    return;
+  }
   if (act === "install") {
     await api("plugin", { ...catalog[+id], enabled: true });
     await refresh();
+    if (view === "chat") renderThread();
     return toast("插件已启用");
   }
   if (["probePlugin", "togglePlugin", "deletePlugin"].includes(act)) {

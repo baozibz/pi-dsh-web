@@ -1,3 +1,4 @@
+import { catalog, validProfile } from "../shared/catalog.ts";
 import type { Agent, AgentTool } from "@earendil-works/pi-agent-core";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { Store } from "./store.ts";
@@ -155,6 +156,9 @@ export class Engine {
       mode: args.mode === "plan" ? "plan" : "normal",
       parent: args.parent,
       thinking: args.thinking || "off",
+      profile: validProfile(args.profile)
+        ? args.profile
+        : this.db.get("settings", "global", true)?.defaultProfile || "standard",
       preset: args.preset || "",
       goal: args.goal || "",
       team: !!args.team,
@@ -708,6 +712,137 @@ export class Engine {
             },
           ),
         );
+      if (s.profile === "chat")
+        return items.filter(
+          (t) => t.name === "web_search" || t.name === "web_fetch",
+        );
+      if (s.profile === "minimal")
+        return items.filter((t) =>
+          ["read", "read_image", "write", "edit", "bash", "pwsh"].includes(
+            t.name,
+          ),
+        );
+      items.push(
+        tool(
+          "plugin_list",
+          "List local plugins and available built-in extensions",
+          {},
+          () => ({
+            installed: db
+              .all("plugins")
+              .map(({ name, type, enabled }) => ({ name, type, enabled })),
+            available: catalog.map((p) => p.name),
+          }),
+        ),
+        tool(
+          "plugin_install",
+          "Install a builtin catalog item after confirmation",
+          { name: str },
+          async (a, signal) => {
+            const item = catalog.find((p) => p.name === a.name);
+            check(item, "仅支持安装本地目录中的插件");
+            await this.ask(
+              s,
+              "安装插件",
+              item.name + "\n" + item.content,
+              signal,
+            );
+            signal?.throwIfAborted();
+            check(
+              !db.all("plugins").some((p) => p.name === item.name),
+              "插件已安装",
+            );
+            db.put("plugins", { ...item, id: uuid(), enabled: true });
+            this.emit("refresh", {});
+            return item.name;
+          },
+        ),
+      );
+      if (s.profile === "extensions") {
+        items.push(
+          tool(
+            "create_extension",
+            "Propose a text-only skill, prompt or preset, saved disabled after approval",
+            {
+              name: str,
+              type: { type: "string", enum: ["skill", "prompt", "preset"] },
+              content: str,
+            },
+            async (a, signal) => {
+              const name = required(a.name, 50),
+                content = required(a.content, 12000);
+              check(
+                ["prompt", "skill", "preset"].includes(a.type),
+                "不支持的扩展类型",
+              );
+              await this.ask(
+                s,
+                "新建扩展",
+                name + " · " + a.type + "\n" + content,
+                signal,
+              );
+              signal?.throwIfAborted();
+              check(
+                !db.all("plugins").some((p) => p.name === name),
+                "名称已存在",
+              );
+              db.put("plugins", {
+                id: uuid(),
+                type: a.type,
+                name,
+                content,
+                enabled: false,
+              });
+              this.emit("refresh", {});
+              return "Saved disabled";
+            },
+          ),
+        );
+      }
+      if (s.profile === "batch") {
+        items.push(
+          tool(
+            "batch_read",
+            "Run up to 10 read-only inspections sequentially. Results retain input order.",
+            {
+              operations: {
+                type: "array",
+                minItems: 1,
+                maxItems: 10,
+                items: {
+                  type: "object",
+                  properties: {
+                    op: { type: "string", enum: ["read", "glob", "grep"] },
+                    value: str,
+                  },
+                  required: ["op", "value"],
+                },
+              },
+            },
+            (a, signal) => {
+              check(
+                Array.isArray(a.operations) &&
+                  a.operations.length >= 1 &&
+                  a.operations.length <= 10,
+                "仅允许 1–10 个操作",
+              );
+              return a.operations.map((op: { op: string; value: string }) => {
+                signal?.throwIfAborted();
+                const value = required(op.value, 512);
+                try {
+                  if (op.op === "read") return read(root, value).slice(0, 2600);
+                  if (op.op === "glob") return find(root, value).slice(0, 24);
+                  if (op.op === "grep")
+                    return find(root, "**/*", value).slice(0, 8);
+                  throw Error("未知操作");
+                } catch (e) {
+                  return { error: e.message };
+                }
+              });
+            },
+          ),
+        );
+      }
       for (const p of db
         .all("plugins")
         .filter((p) => p.enabled && p.type === "mcp")) {
@@ -746,6 +881,9 @@ export class Engine {
         }
       }
     }
+    if (s.profile === "chat") return [];
+    if (s.profile === "minimal")
+      return items.filter((t) => ["read", "read_image"].includes(t.name));
     return items;
   }
   abort(id: string) {
@@ -792,11 +930,15 @@ export class Engine {
         .all("plugins")
         .filter((p) => p.enabled && p.type === "prompt")
         .map((p) => p.content);
-      const rules = existsSync(secure(root, "AGENTS.md"))
-        ? read(root, "AGENTS.md").slice(0, 10000)
-        : "";
+      const rules =
+        !["chat", "minimal"].includes(s.profile) &&
+        existsSync(secure(root, "AGENTS.md"))
+          ? read(root, "AGENTS.md").slice(0, 10000)
+          : "";
       const system = [
-        "You are Pi, a coding assistant. Answer in the user language. Use tools for files. Never claim an action that was not executed. Paths relative to the workspace.",
+        s.profile === "chat"
+          ? "You are Pi. Answer in the user's language. No implicit workspace access is available."
+          : "You are Pi, a coding assistant. Answer in the user language. Use tools for files. Never claim an action that was not executed. Paths relative to the workspace.",
         s.mode === "plan"
           ? "Read-only planning. Propose steps; do not modify files."
           : "",

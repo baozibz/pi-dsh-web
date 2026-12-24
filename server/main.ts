@@ -1,3 +1,4 @@
+import { validProfile } from "../shared/catalog.ts";
 import type { IncomingMessage } from "node:http";
 import type { Plugin, State, Session } from "../shared/types.ts";
 import type { ServerResponse } from "node:http";
@@ -198,6 +199,8 @@ async function api(op: string, a: Record<string, any>) {
         "goalRounds",
         "team",
         "preset",
+        "profile",
+        "sessionFeedback",
         "model",
         "permission",
         "mode",
@@ -206,6 +209,9 @@ async function api(op: string, a: Record<string, any>) {
       ])
         if (Object.hasOwn(a, key)) Object.assign(attrs, { [key]: a[key] });
       if ("title" in attrs) attrs.title = required(attrs.title, 120);
+      if ("profile" in attrs) check(validProfile(attrs.profile), "未知预设");
+      if ("sessionFeedback" in attrs)
+        attrs.sessionFeedback = String(attrs.sessionFeedback).slice(0, 3000);
       if ("model" in attrs) db.get("models", attrs.model);
       if ("mode" in attrs)
         check(["plan", "normal"].includes(attrs.mode), "模式无效");
@@ -222,7 +228,7 @@ async function api(op: string, a: Record<string, any>) {
           "目标轮数为 1–5",
         );
       if (
-        ["model", "permission", "mode", "thinking", "preset"].some(
+        ["model", "permission", "mode", "thinking", "preset", "profile"].some(
           (k) => k in attrs,
         )
       )
@@ -525,6 +531,10 @@ async function api(op: string, a: Record<string, any>) {
         outputLimit,
         subModel: a.subModel || "",
         mask: !!a.mask,
+        defaultProfile: validProfile(a.defaultProfile)
+          ? a.defaultProfile
+          : "standard",
+        recommendations: a.recommendations !== false,
         steps,
       });
       engine.jobs.timeout = timeout;
