@@ -21,7 +21,8 @@ async function setup(t: import("node:test").TestContext) {
     const text = Array.isArray(last.content)
       ? last.content.map((c: { text: string }) => c.text).join("")
       : last.content;
-    const call = last.role === "user" && text === "change";
+    const readZero = last.role === "user" && text === "readZero";
+    const call = readZero || (last.role === "user" && text === "change");
     if (text === "wait") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write(": wait\n\n");
@@ -36,11 +37,15 @@ async function setup(t: import("node:test").TestContext) {
               id: "abc",
               type: "function",
               function: {
-                name: "write",
-                arguments: JSON.stringify({
-                  path: "sample.txt",
-                  content: "hello",
-                }),
+                name: readZero ? "read" : "write",
+                arguments: JSON.stringify(
+                  readZero
+                    ? { path: "note.txt", offset: 0, limit: 0 }
+                    : {
+                        path: "sample.txt",
+                        content: "hello",
+                      },
+                ),
               },
             },
           ],
@@ -79,6 +84,19 @@ async function setup(t: import("node:test").TestContext) {
   const { id } = await app.api("new", { space: "default", permission: "ask" });
   return { ...app, calls, id };
 }
+test("a model supplying explicit zero offset and limit reads the first line", async (t) => {
+  const { api, id, wait, root } = await setup(t);
+  await api("prompt", { id, text: "readZero" });
+  const result = await wait(id);
+  const tool = result.messages.find(
+    (m: { role: string }) => m.role === "toolResult",
+  );
+  assert.equal(tool.toolName, "read");
+  assert.equal(
+    tool.content[0].text,
+    readFileSync(join(root, "note.txt"), "utf8"),
+  );
+});
 test("device login, revocation and replay", async (t) => {
   const { api, token, url } = await setup(t);
   const login = await fetch(url + "/api/login", {

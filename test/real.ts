@@ -22,8 +22,13 @@ try {
     h.session.steps,
     h.session.usage,
   );
-  for (const m of h.messages)
+  for (const m of h.messages) {
     console.log(m.role, m.toolName || "", textOf(m).slice(0, 300));
+    if (m.role === "assistant")
+      for (const c of m.content)
+        if (c.type === "toolCall" && c.name === "read")
+          console.log("read arguments", c.arguments);
+  }
   assert.equal(h.session.status, "done");
   assert.ok(
     h.messages.some(

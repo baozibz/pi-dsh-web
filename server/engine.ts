@@ -381,16 +381,26 @@ export class Engine {
       ),
       tool(
         "read",
-        "Read a UTF-8 workspace file by relative path. Use for file questions.",
-        { path: str, offset: { type: "integer" }, limit: { type: "integer" } },
-        ({ path, offset = 1, limit = 500 }) =>
-          read(root, path)
-            .split("\n")
-            .slice(
-              Math.max(0, offset - 1),
-              Math.max(0, offset - 1) + Math.min(limit, 1000),
-            )
-            .join("\n"),
+        "Read a UTF-8 workspace file by relative path. Pass only path to read from the beginning. Optional offset is a 1-based line number. Optional limit is a line count (0 means default).",
+        {
+          path: str,
+          offset: { type: "integer", minimum: 0 },
+          limit: { type: "integer", minimum: 0 },
+        },
+        ({ path, offset = 1, limit = 500 }) => {
+          const text = read(root, path);
+          const lines = text.split("\n");
+          const start = Math.max(0, offset - 1);
+          check(
+            start < lines.length,
+            "offset exceeds file length (" +
+              lines.length +
+              " lines). Retry with only path.",
+          );
+          return lines
+            .slice(start, start + Math.min(1000, limit > 0 ? limit : 500))
+            .join("\n");
+        },
         ["path"],
       ),
       tool(
