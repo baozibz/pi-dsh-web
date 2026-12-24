@@ -24,7 +24,7 @@ import { Engine, nextTime } from "./engine.ts";
 import { conversation } from "./import.ts";
 import { writeItem } from "./team.ts";
 import { seedModels, validateModel, complete } from "./models.ts";
-import { terminal, git } from "./process.ts";
+import { Terminals, git } from "./process.ts";
 
 const base = fileURLToPath(new URL("../", import.meta.url));
 const db = new Store(
@@ -560,6 +560,8 @@ const server = createServer(async (req, res) => {
       devices.revoke(body.id);
       return res.end("{}");
     }
+    if (path === "/api/terminals")
+      return res.end(JSON.stringify(terminals.manage(req, devices, db, body)));
     const result = await api(path.slice(5), body);
     res.end(JSON.stringify(result ?? {}));
   } catch (e) {
@@ -567,7 +569,8 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }));
   }
 });
-terminal(server, verify, db, devices);
+const terminals = new Terminals();
+terminals.listen(server, verify, devices);
 setInterval(() => engine.tick(), 2000).unref();
 setInterval(() => {
   for (const c of clients) c.write(": keepalive\n\n");

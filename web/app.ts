@@ -1340,12 +1340,7 @@ function closeDrawer() {
   releasePreview();
   tab = "";
   $("#drawer").hidden = true;
-  socket?.close();
-  socket = null;
-  resize?.disconnect();
-  term?.dispose();
-  term = null;
-  html("#term", "");
+  detachTerminal();
   return true;
 }
 async function showFiles(path = ".") {
@@ -1434,12 +1429,73 @@ async function openFile(path: string) {
   } else if (!image) $("#doc").append(office(result.data, ext));
   draw();
 }
-function terminal() {
-  if (term) {
-    fit.fit();
-    term.focus();
+let terminalEpoch = 0;
+function detachTerminal() {
+  ++terminalEpoch;
+  const old = socket;
+  socket = null;
+  old?.close();
+  resize?.disconnect();
+  term?.dispose();
+  term = null;
+  html("#term", "");
+}
+async function terminal(op = "", id = "", extra: Record<string, string> = {}) {
+  detachTerminal();
+  const epoch = terminalEpoch;
+  const key = "terminal:" + space;
+  const data: {
+    selected: string;
+    rows: { name: string; id: string }[];
+    shells: string[];
+  } = await api("terminals", { space, op, id, ...extra });
+  if (tab !== "terminal" || epoch !== terminalEpoch) return;
+  if (!data.rows.length && !op) return terminal("create");
+  const item =
+    data.rows.find((x) => x.id === (data.selected || sessionStorage[key])) ||
+    data.rows[0];
+  sessionStorage[key] = item?.id || "";
+  html(
+    "#term",
+    '<div id="termBar">' +
+      (item
+        ? '<select id="termSelect" aria-label="切换终端">' +
+          data.rows
+            .map(
+              (r) =>
+                '<option value="' +
+                esc(r.id) +
+                '" ' +
+                (r === item ? "selected" : "") +
+                ">" +
+                esc(r.name) +
+                "</option>",
+            )
+            .join("") +
+          "</select>"
+        : "") +
+      '<select id="shellSelect" aria-label="选择 Shell">' +
+      data.shells
+        .map((shell) => "<option>" + esc(shell) + "</option>")
+        .join("") +
+      "</select>" +
+      btn("newTerminal", "", "plus", "", "", "新建终端") +
+      (item
+        ? btn("renameTerminal", "", "pencil", item.id, "", "重命名") +
+          btn("reconnectTerminal", "", "refresh-cw", "", "", "重新连接") +
+          btn("endTerminal", "", "trash-2", item.id, "", "结束终端")
+        : "") +
+      '</div><div id="termStatus"></div><div id="screen"></div>',
+  );
+  draw();
+  if (!item) {
+    $("#termStatus").textContent = "终端已结束，点击 + 新建终端";
     return;
   }
+  $("#termSelect").onchange = guard(async (e) => {
+    sessionStorage[key] = (e.target as HTMLSelectElement).value;
+    await terminal();
+  });
   term = new Terminal({
     fontSize: 13,
     fontFamily: "Consolas, monospace",
@@ -1448,35 +1504,46 @@ function terminal() {
   });
   fit = new FitAddon();
   term.loadAddon(fit);
-  term.open($("#term"));
+  term.open($("#screen"));
   const ws = (socket = new WebSocket(
     (location.protocol === "https:" ? "wss:" : "ws:") +
       "//" +
       location.host +
       "/terminal?space=" +
-      encodeURIComponent(space),
+      encodeURIComponent(space) +
+      "&id=" +
+      item.id,
   ));
   const send = (value: object) => {
     if (ws.readyState === 1) ws.send(JSON.stringify(value));
   };
   term.onData((data) => send({ data }));
   term.onResize(({ cols, rows }) => send({ cols, rows }));
-  ws.onopen = () => {
-    if (ws !== socket) return;
-    fit.fit();
-    send({ cols: term.cols, rows: term.rows });
-    term.focus();
-  };
   ws.onmessage = (e) => {
-    if (ws === socket) term.write(e.data);
+    if (ws !== socket) return;
+    const msg = JSON.parse(e.data);
+    if ("control" in msg) {
+      term.options.disableStdin = !msg.control;
+      html(
+        "#termStatus",
+        msg.control ? "" : "此页面当前只读 " + btn("takeTerminal", "接管输入"),
+      );
+      fit.fit();
+      if (msg.control) {
+        send({ cols: term.cols, rows: term.rows });
+        term.focus();
+      }
+    }
+    if (msg.data) term.write(msg.data);
   };
   ws.onclose = () => {
-    if (ws === socket) term.writeln("\r\n[终端已断开，关闭面板后可重新连接]");
+    if (ws === socket)
+      html("#termStatus", "终端已断开 " + btn("reconnectTerminal", "重新连接"));
   };
   resize = new ResizeObserver(() => {
-    if (tab === "terminal") fit.fit();
+    if (ws === socket && tab === "terminal") fit.fit();
   });
-  resize.observe($("#term"));
+  resize.observe($("#screen"));
 }
 async function panel(name: string) {
   if (
@@ -2633,6 +2700,22 @@ async function action(
     await api("kill", { space, id });
     return panel("jobs");
   }
+  if (act === "newTerminal")
+    return terminal("create", "", {
+      shell: ($("#shellSelect") as HTMLSelectElement).value,
+    });
+  if (act === "renameTerminal")
+    return ask(
+      "重命名终端",
+      "终端名称",
+      ($("#termSelect") as HTMLSelectElement).selectedOptions[0].text,
+      (name) => terminal("rename", id, { name }),
+    );
+  if (act === "endTerminal" && confirm("结束终端及其中的进程？"))
+    return terminal("kill", id);
+  if (act === "reconnectTerminal") return terminal();
+  if (act === "takeTerminal")
+    return socket?.send(JSON.stringify({ take: true }));
   if (act === "jump") {
     const items = $("#messages").children;
     items[+id]?.scrollIntoView({ block: "center" });

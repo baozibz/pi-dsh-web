@@ -895,3 +895,46 @@ form footer {
     gap: 4px;
   }
 }
+#term {
+  display: flex;
+  flex-direction: column;
+}
+#screen {
+  flex: 1;
+  min-height: 0;
+}
+#termBar,
+#termStatus {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: #eee;
+  font-size: 12px;
+}
+#termBar {
+  padding-bottom: 8px;
+}
+#termBar select {
+  color: #eee;
+  background: #30343c;
+  padding: 5px;
+  min-width: 0;
+  font-size: 12px;
+  border: 0;
+  width: 85px;
+}
+#termSelect {
+  flex: 1;
+}
+#termBar button,
+#termStatus button {
+  color: #eee;
+  padding: 5px;
+}
+#termBar button:hover,
+#termStatus button:hover {
+  background: #444;
+}
+#termStatus:not(:empty) {
+  padding-bottom: 6px;
+}

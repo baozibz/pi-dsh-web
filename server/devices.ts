@@ -16,6 +16,9 @@ export class Devices {
       .find((c) => c.startsWith("pi_web="))
       ?.slice(7);
   }
+  owner(req: IncomingMessage) {
+    return this.sessions.get(this.cookie(req))?.id || "bearer";
+  }
   authenticated(req: IncomingMessage) {
     const device = this.sessions.get(this.cookie(req));
     if (device) device.last = Date.now();

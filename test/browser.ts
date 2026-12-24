@@ -1,7 +1,8 @@
 import { chromium } from "playwright-core";
 import { launch } from "./harness.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { zipSync, strToU8 } from "fflate";
 import { join } from "node:path";
 const server = await launch({
   PI_MODELS: process.env.TEST_MODEL || "qwen3:8b",
@@ -12,7 +13,10 @@ try {
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || "msedge",
   });
-  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+  });
+  const p = await context.newPage();
   p.setDefaultTimeout(6000);
   const errors: string[] = [];
   p.on("pageerror", (e) => {
@@ -50,6 +54,17 @@ try {
   await click("openFile");
   assert.match(await p.inputValue("#editor"), /^PI-/);
   await shot("files");
+  writeFileSync(
+    join(server.root, "preview.docx"),
+    zipSync({
+      "word/document.xml": strToU8(
+        '<w:document xmlns:w="urn:word"><w:p><w:t>Preview test</w:t></w:p></w:document>',
+      ),
+    }),
+  );
+  await click("backFiles");
+  await p.click('[data-id="preview.docx"]');
+  await p.getByText("Preview test", { exact: true }).waitFor();
   await p.click('[data-id="terminal"]');
   await p.waitForSelector(".xterm");
   await p.waitForTimeout(1700);
@@ -63,6 +78,41 @@ try {
         .querySelector<HTMLElement>(".xterm-rows")
         .innerText.match(/PI_TERM_OK/g)?.length >= 2,
   );
+  const firstTerminal = await p.inputValue("#termSelect");
+  await click("renameTerminal");
+  await p.fill("[name=value]", "交互终端一");
+  await p.click("dialog button.primary");
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#termSelect option")?.textContent ===
+      "交互终端一",
+  );
+  await click("newTerminal");
+  await p.waitForFunction(
+    () => document.querySelectorAll("#termSelect option").length === 2,
+  );
+  assert.notEqual(await p.inputValue("#termSelect"), firstTerminal);
+  p.once("dialog", (d) => d.accept());
+  await click("endTerminal");
+  await p.waitForFunction(
+    () => document.querySelectorAll("#termSelect option").length === 1,
+  );
+  assert.equal(await p.inputValue("#termSelect"), firstTerminal);
+  await click("drawer", "#tabs");
+  await click("drawer", "#bar");
+  await p.click('[data-id="terminal"]');
+  await p.waitForFunction(() =>
+    document
+      .querySelector<HTMLElement>(".xterm-rows")
+      ?.innerText.includes("PI_TERM_OK"),
+  );
+  const second = await p.context().newPage();
+  await second.goto(server.url);
+  await second.click('#bar [data-act="drawer"]');
+  await second.click('[data-id="terminal"]');
+  await second.click('[data-act="takeTerminal"]');
+  await click("takeTerminal");
+  await second.close();
   await click("drawer", "#tabs");
   const expected = readFileSync(join(server.root, "note.txt"), "utf8");
   await p.fill(
@@ -92,10 +142,18 @@ try {
       expected,
     ),
   );
+  await click("rateGood");
+  await p.waitForSelector('[data-act="rateGood"].selected');
   await click("trace");
   await shot("trace");
   await click("agents");
   await p.getByText("运行工作流", { exact: true }).waitFor();
+  await click("team");
+  await click("boardItem");
+  await p.fill("[name=title]", "确认交付内容");
+  await p.click("dialog button.primary");
+  await p.getByText("确认交付内容", { exact: true }).waitFor();
+  await shot("team");
   await p.keyboard.press("Escape");
   await p.setViewportSize({ width: 390, height: 844 });
   await p.reload();

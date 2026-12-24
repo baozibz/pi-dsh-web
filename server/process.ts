@@ -4,7 +4,7 @@ import type { Plugin } from "../shared/types.ts";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createInterface } from "node:readline";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import pty from "@lydell/node-pty";
 import { check, uuid, required } from "./store.ts";
 
@@ -23,65 +23,167 @@ function env() {
     ),
   );
 }
-export function terminal(
-  server: Server,
-  verify: (request: IncomingMessage) => boolean,
-  store: Store,
-  devices: import("./devices.ts").Devices,
-) {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
-  server.on("upgrade", (req, socket, head) => {
-    try {
-      const url = new URL(req.url, "http://localhost");
-      check(verify(req) && url.pathname === "/terminal", "未授权");
-      const cwd = store.folder(url.searchParams.get("space"));
-      sockets.handleUpgrade(req, socket, head, (ws) => {
-        ws.on(
-          "close",
-          devices.track(req, () => ws.terminate()),
+const shells: Record<string, string> = win
+  ? { PowerShell: shell, CMD: process.env.SystemRoot + "\\System32\\cmd.exe" }
+  : { bash: shell, sh: "/bin/sh" };
+interface ConsoleSession {
+  id: string;
+  space: string;
+  owner: string;
+  name: string;
+  shell: string;
+  process: pty.IPty;
+  peers: Set<WebSocket>;
+  writer?: WebSocket;
+  buffer: string;
+  timer?: NodeJS.Timeout;
+  release?: () => void;
+}
+export class Terminals {
+  private rows = new Map<string, ConsoleSession>();
+  private drop(row: ConsoleSession, kill = true) {
+    if (!this.rows.delete(row.id)) return;
+    clearTimeout(row.timer);
+    row.release?.();
+    for (const peer of row.peers) peer.close(1000, "exit");
+    if (kill)
+      try {
+        row.process.kill();
+      } catch {}
+  }
+  private idle(row: ConsoleSession) {
+    clearTimeout(row.timer);
+    if (!row.peers.size && this.rows.has(row.id))
+      row.timer = setTimeout(() => this.drop(row), 900000).unref();
+  }
+  private broadcast(row: ConsoleSession) {
+    for (const peer of row.peers)
+      if (peer.readyState === 1)
+        peer.send(JSON.stringify({ control: peer === row.writer }));
+  }
+  private owned(owner: string, space: string, id: string) {
+    const row = this.rows.get(id);
+    check(row && row.owner === owner && row.space === space, "终端已失效");
+    return row;
+  }
+  manage(
+    req: IncomingMessage,
+    devices: import("./devices.ts").Devices,
+    store: Store,
+    input: {
+      space: string;
+      id?: string;
+      op?: string;
+      name?: string;
+      shell?: string;
+    },
+  ) {
+    const { space, id, op } = input;
+    const cwd = store.folder(space);
+    const owner = devices.owner(req);
+    let selected = "";
+    if (op === "create") {
+      check(this.rows.size < 16, "终端上限为 16 个，请先结束闲置终端");
+      const key = input.shell || Object.keys(shells)[0];
+      check(Object.hasOwn(shells, key), "未知 Shell");
+      const proc = pty.spawn(shells[key], key === "PowerShell" ? init : [], {
+        cwd,
+        cols: 88,
+        rows: 25,
+        name: "xterm-256color",
+        env: { ...env(), TERM: "xterm-256color" },
+      });
+      const row: ConsoleSession = {
+        owner,
+        space,
+        id: uuid(),
+        shell: key,
+        name: key + " · " + proc.pid,
+        process: proc,
+        peers: new Set(),
+        buffer: "",
+      };
+      this.rows.set(row.id, row);
+      selected = row.id;
+      row.release = devices.track(req, () => this.drop(row));
+      this.idle(row);
+      proc.onExit(() => this.drop(row, false));
+      proc.onData((data) => {
+        row.buffer = (row.buffer + data).slice(-131072);
+        for (const peer of row.peers) {
+          if (peer.bufferedAmount > 2000000) peer.terminate();
+          else if (peer.readyState === 1) peer.send(JSON.stringify({ data }));
+        }
+      });
+    } else if (op === "rename")
+      this.owned(owner, space, id).name = required(input.name, 64);
+    else if (op === "kill") this.drop(this.owned(owner, space, id));
+    return {
+      selected,
+      shells: Object.keys(shells),
+      rows: [...this.rows.values()]
+        .filter((r) => r.space === space && r.owner === owner)
+        .map(({ id, name, shell }) => ({ id, name, shell })),
+    };
+  }
+  listen(
+    server: Server,
+    verify: (req: IncomingMessage) => boolean,
+    devices: import("./devices.ts").Devices,
+  ) {
+    const sockets = new WebSocketServer({ noServer: true, maxPayload: 65536 });
+    server.on("upgrade", (req, socket, head) => {
+      try {
+        const url = new URL(req.url, "http://localhost");
+        check(verify(req) && url.pathname === "/terminal", "未授权");
+        const row = this.owned(
+          devices.owner(req),
+          url.searchParams.get("space"),
+          url.searchParams.get("id"),
         );
-        let term: pty.IPty;
-        try {
-          term = pty.spawn(shell, init, {
-            cwd,
-            cols: 88,
-            rows: 25,
-            name: "xterm-256color",
-            env: { ...env(), TERM: "xterm-256color" },
+        sockets.handleUpgrade(req, socket, head, (ws) => {
+          if (!this.rows.has(row.id)) {
+            ws.close();
+            return;
+          }
+          row.peers.add(ws);
+          if (!row.writer) row.writer = ws;
+          this.idle(row);
+          ws.on("error", () => ws.terminate());
+          ws.on("close", () => {
+            row.peers.delete(ws);
+            if (row.writer === ws) row.writer = undefined;
+            this.idle(row);
+            this.broadcast(row);
           });
-          term.onData((data) => {
-            if (ws.readyState === 1) ws.send(data);
-          });
-          term.onExit(() => ws.close());
+          ws.send(JSON.stringify({ data: row.buffer }));
+          this.broadcast(row);
           ws.on("message", (raw) => {
             try {
               const msg = JSON.parse(raw.toString());
-              if (typeof msg.data === "string") term.write(msg.data);
+              if (msg.take) {
+                row.writer = ws;
+                this.broadcast(row);
+                return;
+              }
+              if (row.writer !== ws) return;
+              if (typeof msg.data === "string") row.process.write(msg.data);
               else if (
                 [msg.cols, msg.rows].every(
                   (n) => Number.isInteger(n) && n >= 2 && n < 1000,
                 )
               )
-                term.resize(msg.cols, msg.rows);
+                row.process.resize(msg.cols, msg.rows);
             } catch {
               ws.close();
             }
           });
-          ws.on("error", () => ws.close());
-          ws.on("close", () => {
-            try {
-              term.kill();
-            } catch {}
-          });
-        } catch (e) {
-          ws.send("启动失败 " + e.message);
-          ws.close();
-        }
-      });
-    } catch {
-      socket.destroy();
-    }
-  });
+        });
+      } catch {
+        socket.destroy();
+      }
+    });
+  }
 }
 export async function git(cwd: string, action: string) {
   const args =
