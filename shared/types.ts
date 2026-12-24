@@ -110,6 +110,11 @@ export interface Settings {
   outputLimit?: number;
   subModel?: string;
   mask?: boolean;
+  searchUrl?: string;
+  searchCount?: number;
+  searchLimit?: number;
+  searchEnabled?: boolean;
+  fetchEnabled?: boolean;
 }
 export interface Records {
   models: ModelConfig;

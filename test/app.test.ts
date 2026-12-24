@@ -369,3 +369,30 @@ test("MCP stdio discovery + background jobs", async (t) => {
   }
   assert.match(j.output, /PI_JOB/);
 });
+test("web search settings survive general preferences and constrain model tools", async (t) => {
+  const { api, id, calls, wait } = await setup(t);
+  await assert.rejects(api("searchSettings", { searchCount: 51 }));
+  await assert.rejects(
+    api("searchSettings", {
+      searchUrl: "https://example.org/search?key=secret",
+    }),
+  );
+  await api("searchSettings", {
+    searchUrl: "http://127.0.0.1:8888/search",
+    searchLimit: 1,
+    fetchEnabled: false,
+  });
+  await api("settings", { steps: 6 });
+  await api("prompt", { id, text: "check web tools" });
+  const result = await wait(id);
+  assert.ok(result.messages.at(-1).durationMs >= 0);
+  const exposed = () => calls.at(-1).tools.map((t) => t.function.name);
+  assert.ok(exposed().includes("web_search"));
+  assert.ok(!exposed().includes("web_fetch"));
+  await api("searchSettings", { searchEnabled: false });
+  assert.equal((await api("state")).settings.steps, 6);
+  await api("prompt", { id, text: "check disabled tools" });
+  await wait(id);
+  assert.ok(!exposed().includes("web_search"));
+  assert.ok(exposed().includes("web_fetch"));
+});

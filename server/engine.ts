@@ -669,14 +669,27 @@ export class Engine {
           db.all("models").map((m) => m.id),
         ),
       );
-      if (process.env.PI_SEARCH_URL)
+      const settings =
+        db.get("settings", "global", true) || ({} as Partial<Settings>);
+      if (settings.fetchEnabled === false)
+        items.splice(
+          items.findIndex((t) => t.name === "web_fetch"),
+          1,
+        );
+      const endpoint = settings.searchUrl || process.env.PI_SEARCH_URL;
+      let searches = 0;
+      if (endpoint && settings.searchEnabled !== false)
         items.push(
           tool(
             "web_search",
             "Search with the configured SearXNG server",
             { query: str },
             async (a, signal) => {
-              const url = new URL(process.env.PI_SEARCH_URL);
+              check(
+                ++searches <= (settings.searchLimit || 5),
+                "单轮搜索次数已用完",
+              );
+              const url = new URL(endpoint);
               url.searchParams.set("q", a.query);
               url.searchParams.set("format", "json");
               await this.ask(s, "搜索网页", url.host + " · " + a.query, signal);
@@ -686,7 +699,7 @@ export class Engine {
               });
               check(res.ok, "搜索服务不可用");
               return (await res.json()).results
-                .slice(0, 8)
+                .slice(0, settings.searchCount || 10)
                 .map(({ title, url, content }: Record<string, string>) => ({
                   title,
                   url,
@@ -827,7 +840,12 @@ export class Engine {
         },
       });
       run.agent = agent;
+      const starts = new Map<string, number>();
       agent.subscribe((e) => {
+        if (e.type === "message_start" && e.message.role === "assistant")
+          starts.set("assistant", performance.now());
+        if (e.type === "tool_execution_start")
+          starts.set("tool:" + e.toolCallId, performance.now());
         if (e.type === "message_update") {
           const a = e.assistantMessageEvent;
           if (a.type === "text_delta" || a.type === "thinking_delta") {
@@ -845,8 +863,15 @@ export class Engine {
             if (m.stopReason === "error")
               run.error = m.errorMessage || "模型调用失败";
           }
-          this.db.append(id, m);
-          this.emit("message", { sid: id, message: m });
+          const key = m.role === "toolResult" ? "tool:" + m.toolCallId : m.role;
+          const start = starts.get(key);
+          const record =
+            start === undefined
+              ? m
+              : { ...m, durationMs: Math.round(performance.now() - start) };
+          starts.delete(key);
+          this.db.append(id, record);
+          this.emit("message", { sid: id, message: record });
         }
         if (e.type === "tool_execution_start")
           this.emit("tool", { sid: id, name: e.toolName });

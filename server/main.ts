@@ -461,6 +461,43 @@ async function api(op: string, a: Record<string, any>) {
           AbortSignal.timeout(120000),
         ),
       };
+    case "searchSettings": {
+      const searchCount = a.searchCount ?? 10,
+        searchLimit = a.searchLimit ?? 5;
+      for (const v of [searchCount, searchLimit])
+        check(Number.isInteger(v) && v >= 1 && v <= 50, "搜索数量范围为 1–50");
+      const searchUrl = String(a.searchUrl || "").trim();
+      if (searchUrl) {
+        const url = new URL(searchUrl);
+        check(
+          !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash &&
+            (url.protocol === "https:" ||
+              (url.protocol === "http:" &&
+                [
+                  "localhost",
+                  "127.0.0.1",
+                  "[::1]",
+                  "host.docker.internal",
+                  "searxng",
+                ].includes(url.hostname))),
+          "需要 HTTPS 或本地地址，请移除密钥和查询参数",
+        );
+      }
+      db.put("settings", {
+        ...db.get("settings", "global", true),
+        id: "global",
+        searchUrl,
+        searchCount,
+        searchLimit,
+        searchEnabled: a.searchEnabled !== false,
+        fetchEnabled: a.fetchEnabled !== false,
+      });
+      emit("refresh", {});
+      return;
+    }
     case "settings": {
       const steps = Number(a.steps);
       const timeout = Number(a.timeout || 600),
@@ -481,6 +518,7 @@ async function api(op: string, a: Record<string, any>) {
         "步骤范围 1-100",
       );
       db.put("settings", {
+        ...db.get("settings", "global", true),
         id: "global",
         system: String(a.system || "").slice(0, 12000),
         timeout,

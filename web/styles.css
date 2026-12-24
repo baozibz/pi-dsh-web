@@ -938,3 +938,80 @@ form footer {
 #termStatus:not(:empty) {
   padding-bottom: 6px;
 }
+#traceBar {
+  background: var(--bg);
+  padding: 8px 0;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+}
+#traceBar input {
+  flex: 1;
+  min-width: 100px;
+}
+#traceBar button {
+  font-size: 12px;
+  padding: 6px 9px;
+  background: var(--side);
+}
+.traceTurn {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.traceTurn details {
+  padding: 6px 0;
+  font-family: monospace;
+}
+.traceTurn summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.durationBar {
+  display: flex;
+  gap: 3px;
+  margin: 10px 0;
+  overflow: auto;
+}
+.durationBar button {
+  min-width: 8px;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  background: #32a78d;
+}
+.durationBar .llm {
+  background: #5480e9;
+}
+.durationBar .human {
+  background: var(--faint);
+}
+.durationBar .failure {
+  background: #cd4d4d;
+}
+#shortcuts:empty {
+  display: none;
+}
+#shortcuts {
+  max-height: 125px;
+  overflow: auto;
+}
+#shortcuts button {
+  width: 100%;
+  justify-content: start;
+}
+#picker {
+  margin: 8px 0;
+  max-height: 160px;
+  overflow: auto;
+}
+#picker button {
+  width: 100%;
+  justify-content: start;
+}
+#tools .entry {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+#tools .entry .grow {
+  min-width: 125px;
+}

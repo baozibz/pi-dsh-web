@@ -15,7 +15,7 @@
     "presmoke": "npm run build",
     "smoke": "node test/browser.ts",
     "real": "node test/real.ts",
-    "format": "prettier --write server shared web/app.ts web/index.html web/styles.css test"
+    "format": "prettier --write server shared web/app.ts web/preview.ts web/index.html web/styles.css test"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",

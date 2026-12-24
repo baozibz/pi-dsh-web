@@ -42,6 +42,13 @@ try {
   await click("install", "#page");
   await p.getByText("已安装", { exact: true }).last().waitFor();
   await shot("plugins");
+  await p.click('#page [data-id="all"]');
+  await click("pinPlugin");
+  await p.waitForSelector("#shortcuts button");
+  await click("space", "#side");
+  await click("browseSpace");
+  await p.waitForFunction(()=>document.querySelector<HTMLInputElement>("[name=path]").value===".")
+  await p.keyboard.press("Escape");
   await click("tasks");
   await shot("tasks");
   await click("createTask");
@@ -142,9 +149,28 @@ try {
       expected,
     ),
   );
+  await p.locator("#sessions button.item.active").click({ button: "right" });
+  await p.waitForSelector("#pop [data-act=log]");
+  await p.keyboard.press("Escape");
+  await click("saveReply");
+  await p.fill("[name=value]", "answer.md");
+  await p.click("dialog button.primary");
+  await p.waitForSelector("#editor");
+  assert.ok(
+    readFileSync(join(server.root, "answer.md"), "utf8").includes(expected),
+  );
+  await p.click('#tabs [data-id="activity"]');
+  await p.getByText("交付与变更", { exact: true }).waitFor();
+  await click("drawer", "#tabs");
   await click("rateGood");
   await p.waitForSelector('[data-act="rateGood"].selected');
   await click("trace");
+  await p.fill("#traceSearch", "toolCallId");
+  await p.getByText("工具 · read", { exact: false }).first().waitFor();
+  assert.match(await p.locator("#traceRows").innerText(), /durationMs/);
+  await p.fill("#traceSearch", "");
+  await click("traceScale");
+  await click("traceCalls");
   await shot("trace");
   await click("agents");
   await p.getByText("运行工作流", { exact: true }).waitFor();

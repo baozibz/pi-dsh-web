@@ -12,6 +12,7 @@ WORKDIR /opt/pi
 COPY package.json ./
 COPY --from=build /opt/pi/node_modules ./node_modules
 COPY server ./server
+COPY shared ./shared
 COPY --from=build /opt/pi/web/app.js ./web/
 COPY web/index.html web/pi.svg web/styles.css ./web/
 ENV NODE_ENV=production PI_HOST=0.0.0.0 PI_DATA=/data PI_WORKSPACE=/workspace PORT=8787

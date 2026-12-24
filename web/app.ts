@@ -384,10 +384,133 @@ async function refresh() {
   selectors();
   renderApproval();
   renderRun();
-  if (view !== "chat") renderPage();
+  if (
+    view !== "chat" &&
+    !(
+      view === "prefs" &&
+      ["general", "search"].includes(prefsTab) &&
+      $("#page [data-act=savePrefs], #page [data-act=saveSearch]")
+    )
+  )
+    renderPage();
+  draw();
+}
+function shortcutPlugins() {
+  return state.plugins.filter(
+    (p) => p.enabled && localStorage["pin:" + p.id] === "yes",
+  );
+}
+function activityPanel() {
+  const item = current();
+  const rows = sid
+    ? state.sessions.filter((x) => x.id === sid || x.parent === sid)
+    : [];
+  const stats = messages.reduce(
+    (sum, m) => {
+      if (m.role === "assistant" && m.usage) {
+        sum.input += m.usage.input;
+        sum.output += m.usage.output;
+        sum.cache += m.usage.cacheRead || 0;
+      }
+      return sum;
+    },
+    { input: 0, output: 0, cache: 0 },
+  );
+  const statuses = {
+    running: "运行中",
+    idle: "等待中",
+    done: "已完成",
+    error: "失败",
+    interrupted: "已中断",
+    aborted: "已停止",
+  };
+  html(
+    "#tools",
+    row("<h3>环境</h3>", grow, btn("space", "编辑", "pencil", space)) +
+      entry(
+        "folder",
+        spaceOf(space).name,
+        spaceOf(space).path,
+        btn("panel", "文件", "folder", "files"),
+      ) +
+      (sid
+        ? entry(
+            "cpu",
+            item.model,
+            "输入 " +
+              stats.input +
+              " · 输出 " +
+              stats.output +
+              " · 缓存读取 " +
+              stats.cache,
+          ) +
+          row(
+            btn("goal", "目标", "target"),
+            btn("todo", "清单", "list-checks"),
+            btn("agents", "子会话", "network"),
+          ) +
+          (item.goal
+            ? '<p class="sub">' +
+              esc(item.goal) +
+              (item.goalPaused ? " · 已暂停" : "") +
+              "</p>"
+            : "") +
+          (item.todos || [])
+            .map((t) => "<p>" + (t.done ? "☑ " : "☐ ") + esc(t.text) + "</p>")
+            .join("") +
+          "<h3>活动 · " +
+          rows.length +
+          "</h3>" +
+          rows
+            .map((x) =>
+              entry(
+                x.parent ? "bot" : "message-circle",
+                x.title,
+                (state.approvals.some((a) => a.sid === x.id)
+                  ? "待确认"
+                  : statuses[x.status]) +
+                  " · " +
+                  age(x.updated),
+                btn("session", "查看", "arrow-right", x.id),
+              ),
+            )
+            .join("") +
+          "<h3>交付与变更</h3>" +
+          [
+            ...new Set([
+              ...messages
+                .filter(
+                  (m) =>
+                    m.role === "toolResult" &&
+                    m.toolName === "present" &&
+                    !m.isError,
+                )
+                .map(textOf),
+              ...changes.filter((c) => !c.undone).map((c) => c.path),
+            ]),
+          ]
+            .map((path) => btn("present", path, "file-check", path, "file"))
+            .join("") +
+          btn("panel", "检查变更", "file-diff", "changes")
+        : empty("发送第一条消息后可查看会话活动")),
+  );
   draw();
 }
 function renderSidebar() {
+  html(
+    "#shortcuts",
+    shortcutPlugins()
+      .map((p) =>
+        btn(
+          "shortcut",
+          p.name,
+          p.type === "skill" ? "sparkles" : "blocks",
+          p.id,
+        ),
+      )
+      .join(""),
+  );
+  if (tab === "activity") activityPanel();
   const match = (s: Session) =>
     filter === "archived"
       ? s.archived
@@ -634,19 +757,6 @@ const think = (value: string) =>
 function renderMessage(m: Message, i: number) {
   const parts = content(m),
     text = mask(textOf(m));
-  if (trace)
-    return (
-      '<div class="entry"><div class="grow"><strong>' +
-      esc(m.role === "toolResult" ? m.toolName : m.role) +
-      "</strong> · " +
-      time(m.timestamp || Date.now()) +
-      (m.role === "assistant" && m.usage
-        ? " · " + m.usage.totalTokens + " tokens"
-        : "") +
-      "<details><summary>事件内容</summary>" +
-      textBlock(JSON.stringify(m, null, 2).slice(0, 48000)) +
-      "</details></div></div>"
-    );
   if (m.role === "toolResult" && m.toolName === "present" && !m.isError)
     return entry(
       "file-check",
@@ -717,6 +827,7 @@ function renderMessage(m: Message, i: number) {
           "有问题的回答",
         )
       : "") +
+    (!user ? btn("saveReply", "", "file-down", i, "", "保存到工作区") : "") +
     btn("quote", "", "quote", i, "", "引用消息") +
     btn("branch", "", "git-fork", i, "", "从这里分支") +
     (user
@@ -734,6 +845,16 @@ function renderMessage(m: Message, i: number) {
         ? '<div class="bubble">' + esc(text) + "</div>"
         : '<div class="markdown">' + md(text) + "</div>"
       : "") +
+    (!user &&
+    text &&
+    current().mode === "plan" &&
+    i === messages.length - 1 &&
+    !hasRun()
+      ? row(
+          btn("viewPlan", "查看计划", "map", i),
+          btn("executePlan", "确认并执行", "play", i, "outline"),
+        )
+      : "") +
     (text || user
       ? '<div class="meta">' +
         time(m.timestamp || Date.now()) +
@@ -743,7 +864,144 @@ function renderMessage(m: Message, i: number) {
     "</article>"
   );
 }
+let traceQuery = "",
+  expandedCalls = false,
+  expandedTurns = true,
+  scaled = true;
+function trajectory() {
+  const groups: {
+    index: number;
+    role: string;
+    body: string;
+    duration: number;
+    error: boolean;
+    time: number;
+    tokens: number;
+  }[][] = [];
+  for (const [index, m] of messages.entries()) {
+    if (!groups.length || m.role === "user") groups.push([]);
+    const duration = (m as Message & { durationMs?: number }).durationMs;
+    const role =
+      m.role === "user"
+        ? "用户"
+        : m.role === "assistant"
+          ? "助手"
+          : m.role === "toolResult"
+            ? "工具 · " + m.toolName
+            : "系统";
+    const body = mask(
+      JSON.stringify(
+        m,
+        (k, v) =>
+          k === "data" && typeof v === "string" && v.length > 4096
+            ? "[附件已折叠]"
+            : v,
+        2,
+      ),
+    );
+    groups.at(-1).push({
+      index,
+      role,
+      body,
+      duration,
+      time: m.timestamp,
+      error:
+        m.role === "toolResult"
+          ? m.isError
+          : m.role === "assistant" && m.stopReason === "error",
+      tokens: m.role === "assistant" ? m.usage?.totalTokens : 0,
+    });
+  }
+  const seconds = (duration: number) =>
+    duration >= 1000 ? (duration / 1000).toFixed(2) + " s" : duration + " ms";
+  const key = traceQuery.trim().toLowerCase();
+  const rows = groups
+    .map((group, n) => {
+      const visible = group.filter(
+        (r) => !key || (r.role + " " + r.body).toLowerCase().includes(key),
+      );
+      if (!visible.length) return "";
+      const timeline = group
+        .map(
+          (r) =>
+            '<button type="button" data-act="traceRow" data-id="' +
+            r.index +
+            '" title="' +
+            esc(
+              r.role + (r.duration != null ? " · " + seconds(r.duration) : ""),
+            ) +
+            '" style="flex:' +
+            (scaled ? Math.max(1, r.duration || 1) : 1) +
+            '" class="' +
+            (r.error
+              ? "failure"
+              : r.role === "助手"
+                ? "llm"
+                : r.role === "用户"
+                  ? "human"
+                  : "tool") +
+            '"></button>',
+        )
+        .join("");
+      return (
+        '<details class="traceTurn" ' +
+        (expandedTurns || key ? "open" : "") +
+        "><summary>第 " +
+        (n + 1) +
+        " 轮 · " +
+        time(group[0].time) +
+        " · " +
+        group.reduce((n, r) => n + (r.tokens || 0), 0) +
+        ' tokens</summary><div class="durationBar">' +
+        timeline +
+        "</div>" +
+        visible
+          .map(
+            (r) =>
+              '<details id="trace-' +
+              r.index +
+              '" ' +
+              (expandedCalls || key ? "open" : "") +
+              '><summary class="' +
+              (r.error ? "danger" : "") +
+              '">' +
+              esc(r.role) +
+              (r.duration != null ? " · " + seconds(r.duration) : "") +
+              "</summary>" +
+              textBlock(r.body) +
+              "</details>",
+          )
+          .join("") +
+        "</details>"
+      );
+    })
+    .join("");
+  html("#traceRows", rows || empty("无匹配事件", "search"));
+  draw();
+}
+function tracePanel() {
+  html(
+    "#messages",
+    '<div id="traceBar" class="row wrap"><input type="search" id="traceSearch" placeholder="搜索轨迹" value="' +
+      esc(traceQuery) +
+      '">' +
+      btn("traceTurns", expandedTurns ? "收起轮次" : "展开轮次") +
+      btn("traceCalls", expandedCalls ? "收起调用" : "展开调用") +
+      btn("traceScale", scaled ? "实际时长" : "等宽") +
+      '</div><div id="traceRows"></div>',
+  );
+  $("#traceSearch").oninput = (e) => {
+    traceQuery = (e.target as HTMLInputElement).value;
+    trajectory();
+  };
+  trajectory();
+}
 function renderThread() {
+  if (trace) {
+    tracePanel();
+    renderPartial();
+    return;
+  }
   html("#messages", messages.map(renderMessage).join(""));
   for (const block of document.querySelectorAll(".markdown pre"))
     block.insertAdjacentHTML(
@@ -774,6 +1032,7 @@ async function loadHistory() {
   messages = h.messages;
   partial = h.live;
   changes = h.changes;
+  if (tab === "activity") activityPanel();
   const idx = state.sessions.findIndex((s) => s.id === id);
   if (idx >= 0) state.sessions[idx] = h.session;
   renderThread();
@@ -815,6 +1074,7 @@ async function openSession(id = "", newSpace = space) {
   localStorage.sid = id;
   localStorage.space = space;
   trace = false;
+  traceQuery = "";
   messages = [];
   changes = [];
   partial = {};
@@ -1071,6 +1331,16 @@ function renderPage() {
                       p.id,
                       "outline",
                     ) +
+                    btn(
+                      "pinPlugin",
+                      "",
+                      localStorage["pin:" + p.id] === "yes" ? "pin-off" : "pin",
+                      p.id,
+                      "",
+                      localStorage["pin:" + p.id] === "yes"
+                        ? "取消固定"
+                        : "固定到侧栏",
+                    ) +
                     btn("addPlugin", "", "settings-2", p.id, "", "配置") +
                     btn("deletePlugin", "", "trash-2", p.id, "danger", "卸载"),
                 ),
@@ -1151,6 +1421,42 @@ function renderPage() {
           btn("savePrefs", "保存", "", "", "primary"),
           btn("logout", "退出登录", "log-out"),
         );
+    if (prefsTab === "search") {
+      const search = state.settings;
+      body =
+        '<p class="sub">SearXNG 需要启用 JSON 输出。地址留空时使用服务的 PI_SEARCH_URL。每次访问网络前都会弹出确认。</p>' +
+        field("SearXNG 请求地址", "searchUrl", search.searchUrl || "", "url") +
+        field(
+          "每次搜索返回结果数",
+          "searchCount",
+          search.searchCount || 10,
+          "number",
+          'min="1" max="50"',
+        ) +
+        field(
+          "每轮最多搜索次数",
+          "searchLimit",
+          search.searchLimit || 5,
+          "number",
+          'min="1" max="50"',
+        ) +
+        field(
+          "允许模型搜索",
+          "searchEnabled",
+          search.searchEnabled !== false,
+          "check",
+        ) +
+        field(
+          "允许模型获取网页正文",
+          "fetchEnabled",
+          search.fetchEnabled !== false,
+          "check",
+        ) +
+        row(
+          btn("saveSearch", "保存", "", "", "primary"),
+          btn("resetSearch", "恢复默认"),
+        );
+    }
     if (prefsTab === "usage") {
       const counters = state.models.map((m) => {
         const sessions = state.sessions.filter((s) => s.model === m.id);
@@ -1186,6 +1492,7 @@ function renderPage() {
           {
             models: "模型",
             general: "通用与 Agent",
+            search: "网页搜索与获取",
             usage: "用量",
             keys: "快捷键",
           },
@@ -1560,6 +1867,7 @@ async function panel(name: string) {
     "#tabs",
     Object.entries({
       files: "文件",
+      activity: "会话",
       changes: "变更",
       terminal: "终端",
       jobs: "任务",
@@ -1576,6 +1884,7 @@ async function panel(name: string) {
   html("#tools", "");
   draw();
   if (tab === "terminal") return terminal();
+  if (tab === "activity") return activityPanel();
   if (tab === "files") return showFiles(folder);
   if (tab === "browser") {
     html(
@@ -1791,6 +2100,13 @@ async function send(steer = false): Promise<unknown> {
     if (hasRun()) await api("stop", { id: sid });
     return;
   }
+  if (/^\/plan (on|off)$/.test(raw)) {
+    await update({ mode: raw.endsWith("on") ? "plan" : "normal" });
+    promptBox.value = "";
+    pop.hidden = true;
+    resizeInput();
+    return;
+  }
   const command = commands.find((c) => c[1].split(" ")[0] === raw);
   if (command) {
     promptBox.value = "";
@@ -1965,6 +2281,39 @@ async function action(
       ["space", "重命名", "pencil", id],
       ["unspace", "移除工作区", "folder-minus", id],
     ]);
+  if (act === "browseSpace") {
+    const dirs: import("../shared/types.ts").FileItem[] = await api("files", {
+      space: "default",
+      path: id || ".",
+    });
+    if (!$("#picker")) return;
+    $("[name=path]").value = id || ".";
+    if (
+      !$("[name=name]").value ||
+      $("[name=name]").dataset.suggested === $("[name=name]").value
+    ) {
+      const name = id && id !== "." ? id.split("/").at(-1) : "";
+      $("[name=name]").value = name;
+      $("[name=name]").dataset.suggested = name;
+    }
+    html(
+      "#picker",
+      (id && id !== "."
+        ? btn(
+            "browseSpace",
+            "上级目录",
+            "arrow-up",
+            id.split("/").slice(0, -1).join("/") || ".",
+          )
+        : "") +
+        dirs
+          .filter((d) => d.dir)
+          .map((d) => btn("browseSpace", d.name, "folder", d.path))
+          .join(""),
+    );
+    draw();
+    return;
+  }
   if (act === "space") {
     const w: Partial<State["spaces"][number]> = byId("spaces", id) || {};
     return dialog(
@@ -1977,7 +2326,11 @@ async function action(
           "text",
           id ? "readonly" : "required",
         ) +
-        (!id ? field("目录不存在时创建", "create", true, "check") : ""),
+        (!id
+          ? btn("browseSpace", "浏览目录", "folder-open", ".", "outline") +
+            '<div id="picker"></div>' +
+            field("目录不存在时创建", "create", true, "check")
+          : ""),
       async (a) => {
         const next = await api("space", { ...a, id });
         await refresh();
@@ -2117,6 +2470,51 @@ async function action(
     ($("#browser") as HTMLIFrameElement).src = url.href;
     return;
   }
+  if (act === "saveReply") {
+    const original = textOf(messages[+id]);
+    return ask(
+      "保存回复",
+      "工作区内新文件路径",
+      "reply-" + (+id + 1) + ".md",
+      async (path) => {
+        await api("save", { space, path, original: null, text: original });
+        await panel("files");
+        if (tab === "files") await openFile(path);
+      },
+    );
+  }
+  if (act === "viewPlan")
+    return dialog(
+      "计划预览",
+      '<div class="markdown preview">' +
+        md(mask(textOf(messages[+id]))) +
+        "</div>" +
+        row(
+          btn("saveReply", "保存计划", "file-down", id),
+          btn("executePlan", "确认并执行", "play", id, "primary"),
+        ),
+    );
+  if (act === "executePlan") {
+    if (hasRun() || s.mode !== "plan" || +id !== messages.length - 1)
+      throw Error("请先确认最新计划");
+    const target = sid;
+    const permission = s.permission === "full" ? "ask" : s.permission;
+    if (
+      !confirm(
+        "切换到标准模式，开始执行这份计划？" +
+          (permission === "ask" ? "每次写入都将请求确认。" : ""),
+      )
+    )
+      return;
+    modal.close();
+    await update({ mode: "normal", permission }, target);
+    await api("prompt", {
+      id: target,
+      text: "请执行上面确认的计划，逐步验证结果。",
+      requestId: crypto.randomUUID(),
+    });
+    return;
+  }
   if (act === "export") {
     if (id || sid) return exportChat(id || sid);
     throw Error("请先发送消息");
@@ -2137,6 +2535,25 @@ async function action(
     resizeInput();
     promptBox.focus();
     if (act === "retry") await send();
+    return;
+  }
+  if (act === "traceTurns" || act === "traceCalls" || act === "traceScale") {
+    if (act === "traceTurns") expandedTurns = !expandedTurns;
+    if (act === "traceCalls") expandedCalls = !expandedCalls;
+    if (act === "traceScale") scaled = !scaled;
+    return tracePanel();
+  }
+  if (act === "traceRow") {
+    if (traceQuery) {
+      traceQuery = "";
+      tracePanel();
+    }
+    const node = document.getElementById("trace-" + id) as HTMLDetailsElement;
+    if (node) {
+      node.open = true;
+      node.parentElement.setAttribute("open", "");
+      node.scrollIntoView({ block: "center" });
+    }
     return;
   }
   if (act === "trace") {
@@ -2462,6 +2879,32 @@ async function action(
     pluginFilter = "all";
     return navigate(act);
   }
+  if (act === "pinPlugin") {
+    const key = "pin:" + id;
+    localStorage[key] = localStorage[key] === "yes" ? "no" : "yes";
+    renderSidebar();
+    renderPage();
+    draw();
+    return;
+  }
+  if (act === "shortcut") {
+    const plugin = shortcutPlugins().find((p) => p.id === id);
+    if (!plugin) return;
+    if (plugin.type === "skill" || plugin.type === "preset") {
+      navigate("chat");
+      if (plugin.type === "preset") {
+        await update({ preset: plugin.content });
+        return toast("已切换角色 · " + plugin.name);
+      }
+      promptBox.value =
+        (promptBox.value ? promptBox.value + "\n" : "") + plugin.content;
+      resizeInput();
+      promptBox.focus();
+      return;
+    }
+    if (plugin.type === "mcp") return action("probePlugin", id);
+    return pluginDialog(id);
+  }
   if (act === "more")
     return menu(el, [
       ["pluginFilter", "浏览更多插件", "blocks", "discover"],
@@ -2524,6 +2967,23 @@ async function action(
   if (act === "prefs" || act === "prefsTab") {
     prefsTab = id;
     return navigate("prefs");
+  }
+  if (act === "saveSearch" || act === "resetSearch") {
+    await api(
+      "searchSettings",
+      act === "resetSearch"
+        ? {}
+        : {
+            searchUrl: $("[name=searchUrl]").value,
+            searchCount: Number($("[name=searchCount]").value),
+            searchLimit: Number($("[name=searchLimit]").value),
+            searchEnabled: $("[name=searchEnabled]").checked,
+            fetchEnabled: $("[name=fetchEnabled]").checked,
+          },
+    );
+    await refresh();
+    renderPage();
+    return toast("搜索设置已保存");
   }
   if (act === "savePrefs") {
     const args = {
@@ -2717,6 +3177,11 @@ async function action(
   if (act === "takeTerminal")
     return socket?.send(JSON.stringify({ take: true }));
   if (act === "jump") {
+    if (trace) {
+      trace = false;
+      selectors();
+      renderThread();
+    }
     const items = $("#messages").children;
     items[+id]?.scrollIntoView({ block: "center" });
     if (narrow.matches) closeDrawer();
@@ -2731,6 +3196,34 @@ document.addEventListener(
     if (!el) return;
     e.preventDefault();
     await action(el.dataset.act, el.dataset.id || "", el);
+  }),
+);
+document.addEventListener(
+  "contextmenu",
+  guard(async (e) => {
+    const target = (e.target as HTMLElement).closest<HTMLElement>(
+      '#sessions button[data-act="session"],#sessions button[data-act="workspace"],#tools button[data-act="openFile"]',
+    );
+    if (!target) return;
+    e.preventDefault();
+    const id = target.dataset.id;
+    if (target.dataset.act === "openFile")
+      menu(target, [
+        ["openFile", "打开", "file", id],
+        ["fileRef", "添加引用", "at-sign", id],
+        ["downloadFile", "下载", "download", id],
+      ]);
+    else
+      await action(
+        target.dataset.act === "session" ? "sessionMenu" : "workspaceMenu",
+        id,
+        target,
+      );
+    pop.style.left =
+      Math.max(4, Math.min(innerWidth - pop.offsetWidth - 6, e.clientX)) + "px";
+    pop.style.top =
+      Math.max(4, Math.min(innerHeight - pop.offsetHeight - 6, e.clientY)) +
+      "px";
   }),
 );
 document.addEventListener(
