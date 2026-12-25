@@ -22,7 +22,9 @@
     "preverify-write": "npm run build",
     "verify-write": "node test/real-write.ts",
     "format": "prettier --write server shared scripts web/app.ts web/preview.ts web/keyboard.ts web/index.html web/styles.css test",
-    "preverify-docs": "npm run docs:check && npm run build"
+    "preverify-docs": "npm run docs:check && npm run build",
+    "verify-codex-job": "node --use-env-proxy --env-file-if-exists=.env test/real-job.ts",
+    "verify-jobs": "npm run build && node test/jobs-browser.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",
@@ -37,6 +39,7 @@
     "lucide": "^0.562.0",
     "marked": "^17.0.1",
     "minimatch": "^10.2.4",
+    "rrule-temporal": "2.3.2",
     "ws": "^8.18.3"
   },
   "devDependencies": {

@@ -97,6 +97,11 @@ export interface Task {
   interval?: number;
   at?: number;
   cron?: string;
+  rrule?: string;
+  target?: "new" | "new_once" | "this_session";
+  targetSession?: string;
+  profile?: import("./catalog.ts").Profile;
+  receipts?: { at: number; session: string; status: Status; error?: string }[];
   zone?: string;
   running?: boolean;
   last?: number;

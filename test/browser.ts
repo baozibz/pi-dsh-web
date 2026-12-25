@@ -72,8 +72,26 @@ try {
   await shot("tasks");
   await click("createTask");
   await p.fill("[name=name]", "日常检查");
-  await p.fill("[name=prompt]", "总结工作区");
+  await p.fill("[name=prompt]", "请只回复 OK。");
+  await p.selectOption("dialog [name=target]", "new_once");
+  await p.selectOption("dialog [name=kind]", "rrule");
+  await p.fill(
+    "dialog [name=rrule]",
+    "DTSTART;TZID=Asia/Shanghai:20300101T090000\nRRULE:FREQ=DAILY",
+  );
   await p.click("dialog button.primary");
+  const row = p.locator("#page .entry").filter({ hasText: "日常检查" });
+  await row.filter({ hasText: "复用独立会话" }).waitFor();
+  assert.match(await row.innerText(), /RRULE/);
+  await row.locator("[data-act=runTask]").click();
+  const log = row
+    .locator("[data-act=taskLog]")
+    .filter({ hasText: "查看记录 · 1" });
+  await log.waitFor({ timeout: 120000 });
+  await log.click();
+  const receipt = await p.locator("dialog .entry").innerText();
+  assert.match(receipt, /已完成/);
+  await p.keyboard.press("Escape");
   await click("toggleTask");
   await click("new", "#side");
   await click("drawer", "#bar");

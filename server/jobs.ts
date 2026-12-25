@@ -150,11 +150,21 @@ export class Jobs {
     signal?.throwIfAborted();
     const gap = j.cursor < j.offset;
     const start = Math.max(0, j.cursor - j.offset);
-    const text = j.output.slice(start, start + 18000);
+    // A Pi tool result has a 30k character envelope. Escape-heavy output must
+    // leave room for status, and the cursor must advance only by what we send.
+    let text = j.output.slice(start, start + 18000);
+    while (JSON.stringify(text).length > 24500)
+      text = text.slice(0, Math.floor(text.length / 2));
+    if (
+      /([\uD800-\uDBFF])$/.test(text) &&
+      start + text.length < j.output.length
+    )
+      text = text.slice(0, -1);
     j.cursor = j.offset + start + text.length;
     if (!active(j)) j.notice = false;
+    const { command, ...job } = j.info;
     return {
-      job: { ...j.info },
+      job,
       text,
       gap,
       more: j.cursor < j.offset + j.output.length,

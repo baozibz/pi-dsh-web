@@ -19,7 +19,8 @@ interface Running extends Live {
   agent?: Pick<Agent, "abort"> & Partial<Pick<Agent, "steer" | "followUp">>;
 }
 import { existsSync } from "node:fs";
-import { CronExpressionParser } from "cron-parser";
+import { nextTime, repeat } from "./schedule.ts";
+export { nextTime } from "./schedule.ts";
 import { createAgent, complete } from "./models.ts";
 import {
   uuid,
@@ -77,21 +78,6 @@ function tool(
       };
     },
   };
-}
-export function nextTime(task: Partial<Task>, now = Date.now()) {
-  if (task.cron)
-    return CronExpressionParser.parse(task.cron, {
-      currentDate: now,
-      tz: task.zone || "Asia/Shanghai",
-    })
-      .next()
-      .getTime();
-  if (task.interval) {
-    check(task.interval >= 1 && task.interval <= 525600, "间隔至少一分钟");
-    return now + task.interval * 60000;
-  }
-  check(task.at > now, "请选择未来时间");
-  return task.at;
 }
 function safeHistory(list: Message[]) {
   const ids = new Set(
@@ -224,9 +210,38 @@ export class Engine {
       interval: Number(input.interval) || 0,
       at: Number(input.at) || 0,
       cron: input.cron?.trim(),
+      rrule: input.rrule?.trim(),
+      target: input.target || old.target || "new",
+      profile: validProfile(input.profile) ? input.profile : old.profile,
       zone: input.zone || "Asia/Shanghai",
-      state: "on",
+      state: input.state === "paused" ? "paused" : "on",
     };
+    check(
+      ["this_session", "new_once", "new"].includes(t.target),
+      "无效的投递目标",
+    );
+    check(
+      [t.rrule, t.cron, t.interval, t.at].filter(Boolean).length === 1,
+      "请选择一种运行方式",
+    );
+    if (t.target === "this_session") {
+      const target = this.session(
+        required(input.targetSession || old.targetSession, 100),
+      );
+      check(
+        target.space === t.space && !target.parent,
+        "目标会话不在该工作区或属于子会话",
+      );
+      t.targetSession = target.id;
+      t.model = target.model;
+    } else if (
+      t.target === "new_once" &&
+      old.target === "new_once" &&
+      old.space === t.space &&
+      old.model === t.model
+    )
+      t.targetSession = old.targetSession;
+    else t.targetSession = undefined;
     this.db.folder(t.space);
     this.db.get("models", t.model);
     t.next = nextTime(t);
@@ -237,11 +252,18 @@ export class Engine {
   async runTask(id: string, manual = false) {
     const task = this.db.get("tasks", id);
     check(!task.running, "任务执行中");
+    const target = task.targetSession;
+    if (target && this.active.has(target)) {
+      check(!manual, "目标会话正在执行");
+      return;
+    }
     const due = task.next <= Date.now();
     if (!manual && (!due || task.state !== "on")) return;
     if (due && task.state === "on") {
-      if (task.cron || task.interval) task.next = nextTime(task);
-      else task.state = "ended";
+      if (task.rrule) task.next = repeat(task.rrule) ?? 0;
+      else if (task.cron || task.interval) task.next = nextTime(task);
+      else task.next = 0;
+      if (!task.next) task.state = "ended";
     }
     task.running = true;
     task.last = Date.now();
@@ -249,16 +271,30 @@ export class Engine {
     this.db.put("tasks", task);
     this.emit("tasks", {});
     try {
-      const session = this.create({
-        ...task,
-        taskId: id,
-        title: task.name,
-        permission: "ask",
-      });
+      const session = target
+        ? this.session(target)
+        : this.create({
+            ...task,
+            taskId: id,
+            title: task.name,
+            permission: "ask",
+          });
+      check(session.space === task.space, "目标工作区已变化");
+      if (task.target === "new_once") task.targetSession = session.id;
       task.session = session.id;
       this.db.put("tasks", task);
-      await this.run(session.id, { text: task.prompt });
-      task.error = this.session(session.id).error || "";
+      await this.run(session.id, { text: task.prompt }, false, true);
+      const end = this.session(session.id);
+      task.error = end.error || (end.status === "aborted" ? "已停止" : "");
+      task.receipts = [
+        {
+          at: task.last,
+          session: session.id,
+          status: end.status,
+          error: task.error,
+        },
+        ...(task.receipts || []),
+      ].slice(0, 50);
     } catch (e) {
       task.error = e.message;
     } finally {
@@ -680,30 +716,92 @@ export class Engine {
         ),
         tool(
           "schedule_edit",
-          "Edit a task after approval",
-          { id: str, name: str, prompt: str, cron: str },
+          "Update, pause, resume or delete an automation after approval",
+          {
+            id: str,
+            action: { type: "string", enum: ["update", "delete"] },
+            title: str,
+            name: str,
+            prompt: str,
+            cron: str,
+            rrule: str,
+            target: {
+              type: "string",
+              enum: ["this_session", "new_once", "new"],
+            },
+            active: flag,
+          },
           async (a, signal) => {
             const old = db.get("tasks", a.id);
-            check(old.space === s.space, "任务不在当前工作区");
-            await this.ask(s, "修改自动化任务", JSON.stringify(a), signal);
+            check(old.space === s.space && !old.running, "任务不可编辑");
+            await this.ask(
+              s,
+              "修改自动化任务",
+              old.name + "\n" + JSON.stringify(a),
+              signal,
+            );
+            signal?.throwIfAborted();
+            check(
+              JSON.stringify(db.get("tasks", old.id)) === JSON.stringify(old),
+              "任务已变更，请重新确认",
+            );
+            if (a.action === "delete") {
+              db.del("tasks", old.id);
+              this.emit("tasks", {});
+              return { deleted: old.id };
+            }
             return this.saveTask({
               ...old,
               ...a,
-              space: s.space,
-              model: old.model,
-              interval: 0,
-              at: 0,
+              name: a.title || a.name || old.name,
+              state:
+                a.active === false
+                  ? "paused"
+                  : a.active === true
+                    ? "on"
+                    : old.state,
+              ...(a.rrule || a.cron
+                ? {
+                    interval: 0,
+                    at: 0,
+                    rrule: a.rrule || "",
+                    cron: a.cron || "",
+                  }
+                : {}),
+              targetSession:
+                a.target === "this_session" ? s.id : old.targetSession,
             });
           },
+          ["id"],
         ),
         tool(
           "schedule_create",
-          "Schedule a prompt using five-field cron in Asia/Shanghai",
-          { name: str, prompt: str, cron: str },
+          "Schedule a task with a two-line DTSTART and RRULE or a five-field cron. Choose this_session, new_once or new.",
+          {
+            title: str,
+            name: str,
+            prompt: str,
+            cron: str,
+            rrule: str,
+            target: {
+              type: "string",
+              enum: ["this_session", "new_once", "new"],
+            },
+          },
           async (a, signal) => {
             await this.ask(s, "创建自动化任务", JSON.stringify(a), signal);
-            return this.saveTask({ ...a, space: s.space, model: s.model });
+            signal?.throwIfAborted();
+            return this.saveTask({
+              ...a,
+              id: undefined,
+              name: a.title || a.name,
+              space: s.space,
+              model: s.model,
+              profile: s.profile,
+              targetSession: a.target === "this_session" ? s.id : undefined,
+            });
           },
+          ["prompt"],
         ),
         tool(
           "web_fetch",
@@ -990,8 +1088,9 @@ export class Engine {
       run.agent?.abort();
     }
   }
-  async run(id: string, input: Prompt, jobWake = false) {
+  async run(id: string, input: Prompt, jobWake = false, scheduled = false) {
     const s = this.session(id);
+    if ((scheduled || jobWake) && s.permission !== "read") s.permission = "ask";
     const text = required(input.text);
     if (input.requestId && s.requestId === input.requestId) return;
     if (!jobWake) this.wakes.delete(id);

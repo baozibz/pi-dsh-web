@@ -6,6 +6,15 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 export async function launch(options = {}) {
+  for (let retries = 2; ; retries--) {
+    try {
+      return await start(options);
+    } catch (error) {
+      if (!retries || error.cause?.message !== "bad port") throw error;
+    }
+  }
+}
+async function start(options: object) {
   const dir = mkdtempSync(join(tmpdir(), "pi-web-")),
     root = join(dir, "workspace"),
     token = randomUUID();
@@ -35,6 +44,14 @@ export async function launch(options = {}) {
     });
     child.on("exit", (code) => fail(Error("server exit " + code)));
   });
+  // Windows can allocate a port that the Fetch standard blocks.
+  try {
+    const response = await fetch(url, { method: "HEAD" });
+    await response.body?.cancel();
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
   async function api(op: string, input = {}) {
     const res = await fetch(url + "/api/" + op, {
       method: "POST",
@@ -60,19 +77,12 @@ export async function launch(options = {}) {
     }
     throw Error("run timeout");
   }
-  return {
-    url,
-    root,
-    dir,
-    api,
-    wait,
-    token,
-    close: async () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        const ended = once(child, "exit");
-        child.kill();
-        await ended;
-      }
-    },
-  };
+  async function close() {
+    if (child.exitCode === null && child.signalCode === null) {
+      const ended = once(child, "exit");
+      child.kill();
+      await ended;
+    }
+  }
+  return { url, root, dir, api, wait, token, close };
 }

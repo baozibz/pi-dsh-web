@@ -78,6 +78,25 @@ test("discarded output carries a gap, failures carry exit status and emit one no
   assert.equal(text.length, 15);
   assert.ok(text.includes("xyz"));
 });
+test("escaped job output can be collected in full within the Pi response budget", async (t) => {
+  const jobs = new Jobs();
+  t.after(() => jobs.shutdown());
+  const { job_id } = await run(
+    jobs,
+    win ? "Write-Output ('\"' * 21000)" : "printf '%021000d' 0 | tr 0 '\"'",
+  );
+  let chunk = await jobs.read(job_id, space, sid, true, 8000);
+  assert.equal(chunk.job.status, "completed");
+  assert.ok(chunk.more);
+  let text = "";
+  for (;;) {
+    assert.ok(JSON.stringify(chunk).length <= 30000);
+    text += chunk.text;
+    if (!chunk.more) break;
+    chunk = await jobs.read(job_id, space, sid);
+  }
+  assert.equal(text.trim(), '"'.repeat(21000));
+});
 test("workbench job scope survives navigation and manual commands stay out of model reads", async (t) => {
   const app = await launch();
   t.after(app.close);

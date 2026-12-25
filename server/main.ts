@@ -252,6 +252,10 @@ async function api(op: string, a: Record<string, any>) {
     case "remove":
       askIdle(id);
       check(!db.all("sessions").some((x) => x.parent === id), "请先处理子会话");
+      check(
+        !db.all("tasks").some((t) => t.targetSession === id),
+        "请先移除或改投关联的自动化任务",
+      );
       engine.jobs.clearSession(id);
       db.replace(id, []);
       for (const edit of db.all("changes"))
@@ -396,6 +400,10 @@ async function api(op: string, a: Record<string, any>) {
       const t = db.get("tasks", id);
       check(!t.running, "执行中");
       if (a.action === "run") {
+        check(
+          !t.targetSession || !engine.active.has(t.targetSession),
+          "目标会话正在执行",
+        );
         engine
           .runTask(id, true)
           .catch((e) => emit("warning", { message: e.message }));

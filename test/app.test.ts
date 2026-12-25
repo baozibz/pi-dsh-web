@@ -6,6 +6,7 @@ import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launch } from "./harness.ts";
+import type { Task } from "../shared/types.ts";
 import { nextTime } from "../server/engine.ts";
 
 async function setup(t: import("node:test").TestContext) {
@@ -511,4 +512,110 @@ test("preset changes expose distinct capabilities and never bypass planning", as
       ),
   );
   await assert.rejects(api("update", { id, profile: "invalid" }));
+});
+test("RRULE respects timezone, finite counts, last business day and invalid frequencies", () => {
+  const monthly =
+    "DTSTART;TZID=Asia/Shanghai:20250901T080000\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1";
+  assert.equal(
+    nextTime({ rrule: monthly }, Date.parse("2025-09-02T00:00Z")),
+    Date.parse("2025-09-30T00:00Z"),
+  );
+  const once = "DTSTART:20251001T010000Z\nRRULE:FREQ=DAILY;COUNT=1";
+  assert.equal(
+    nextTime({ rrule: once }, Date.parse("2025-09-02T00:00Z")),
+    Date.parse("2025-10-01T01:00Z"),
+  );
+  assert.throws(() =>
+    nextTime({ rrule: once }, Date.parse("2025-10-01T01:00Z")),
+  );
+  assert.throws(() => nextTime({ rrule: once.replace("DAILY", "SECONDLY") }));
+  assert.throws(() =>
+    nextTime({ rrule: once.replace("COUNT=1", "COUNT=1001") }),
+  );
+  for (const rule of [
+    "WEEKLY;BYMONTHDAY=3",
+    "DAILY;BYDAY=1TU",
+    "MONTHLY;BYYEARDAY=1",
+    "YEARLY;BYDAY=1TU;BYWEEKNO=1",
+    "DAILY;BYSETPOS=1",
+  ]) {
+    assert.throws(() =>
+      nextTime(
+        { rrule: once.replace("DAILY;COUNT=1", rule) },
+        Date.parse("2025-09-02T00:00Z"),
+      ),
+    );
+  }
+  assert.throws(() => nextTime({ cron: "* * * * * *" }));
+});
+test("three schedule destinations, two receipts per task and owner deletion guard", async (t) => {
+  const { api, id } = await setup(t);
+  for (const target of ["this_session", "new_once", "new"]) {
+    const task = await api("task", {
+      name: "verify deliveries",
+      model: "mock",
+      space: "default",
+      interval: 5,
+      prompt: "say ok",
+      target,
+      targetSession: id,
+    });
+    let record: Task;
+    for (let n = 0; n < 2; n++) {
+      await api("taskAction", { id: task.id, action: "run" });
+      for (let i = 0; i < 150; i++) {
+        record = (await api("state")).tasks.find(
+          (a: { id: string }) => a.id === task.id,
+        );
+        if (!record.running && record.receipts?.length === n + 1) break;
+        await delay(40);
+      }
+    }
+    assert.equal(record.receipts.length, 2);
+    const [first, second] = record.receipts;
+    assert.equal(first.status, "done");
+    assert.equal(first.session === second.session, target !== "new");
+    assert.equal(first.session === id, target === "this_session");
+    if (target !== "new")
+      await assert.rejects(api("remove", { id: first.session }), /自动化/);
+    await api("taskAction", { id: task.id, action: "remove" });
+  }
+});
+test("automatic due delivery waits for busy session and enforces ask even on a full session", async (t) => {
+  const { api, id, wait } = await setup(t);
+  await api("update", { id, permission: "full" });
+  await api("prompt", { id, text: "wait" });
+  await delay(200);
+  const task = await api("task", {
+    name: "held",
+    space: "default",
+    model: "mock",
+    at: Date.now() + 450,
+    target: "this_session",
+    targetSession: id,
+    prompt: "change",
+  });
+  await assert.rejects(
+    api("taskAction", { id: task.id, action: "run" }),
+    /正在执行/,
+  );
+  await delay(2300);
+  assert.equal((await api("state")).tasks[0].state, "on");
+  await api("stop", { id });
+  await wait(id);
+  let approval;
+  for (let n = 0; n < 160 && !approval; n++) {
+    approval = (await api("state")).approvals[0];
+    await delay(50);
+  }
+  assert.equal(approval.sid, id);
+  await api("answer", { id: approval.id, ok: false });
+  await wait(id);
+  const state = await api("state");
+  assert.equal(state.tasks[0].state, "ended");
+  assert.equal(state.tasks[0].receipts.length, 1);
+  assert.equal(
+    state.sessions.find((x: { id: string }) => x.id === id).permission,
+    "full",
+  );
 });
