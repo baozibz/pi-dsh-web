@@ -4,7 +4,7 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
-[逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+**[在线阅读中文手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
 
 ![Pi 工作台首页](assets/home.png)
 
@@ -29,11 +29,20 @@ npm start
 
 ## 接入模型
 
+### 使用已登录的 Codex
+
+在本机 Codex 已登录 ChatGPT 的情况下，可在根目录 `.env` 中配置 `PI_CODEX_MODEL=gpt-6.3-astra`。该 ID 是本次测试使用的模型，具体取决于当前账号和 Pi 模型目录。重启后新建会话，在输入框右下角确认所选模型。旧会话沿用原模型。详见 [Codex 登录与连接排查](docs/README.md#codex)。
+
+服务通过 Pi 的 Codex Responses 提供方访问固定的官方端点。它读取当前操作系统用户的 Codex 登录，密钥不会放进项目数据库或返回浏览器。登录和续期仍由 Codex 负责。使用云端模型时，提交的内容和工具结果会发给相应服务。
+
+### 使用本地模型或兼容 API
+
 复制 [.env.example](.env.example) 为 `.env`，按需填入下列变量。已有系统环境变量优先。也可在左下角「更多 → 模型与密钥」添加模型并测试连接。
 
 | 变量 | 用途 |
 | --- | --- |
 | `PI_BASE_URL` | OpenAI Chat Completions 根地址，本地默认 `http://127.0.0.1:11434/v1` |
+| `PI_CODEX_MODEL` | 可选。指定 Codex 模型 ID，启动时同步受管模型并优先列出 |
 | `PI_MODELS` | 模型 ID，多个以逗号分隔，例如 `qwen3:8b,qwen2.5:7b` |
 | `PI_API_KEY` | 上述兼容服务的密钥。Ollama 本地默认无需提供 |
 | `DEEPSEEK_API_KEY` | 初次初始化时额外载入 Pi 内置 DeepSeek 模型目录 |
@@ -43,7 +52,7 @@ npm start
 | `PI_TOKEN` | 固定访问令牌，至少 16 字符。留空时仅允许本机监听 |
 | `PORT` | 默认 8787 |
 
-环境中的模型列表用于首次创建数据库。后续修改模型地址和 ID 请使用设置页面。环境凭据随服务进程读取。通过页面手工录入的密钥明文保存在本机数据库，优先使用环境变量。
+兼容接口的环境模型列表用于首次创建数据库。Codex 受管模型在每次启用时注册。后续修改模型地址和 ID 请使用设置页面。环境凭据随服务进程读取。通过页面手工录入的密钥明文保存在本机数据库，优先使用环境变量。
 
 ## Docker Compose
 
@@ -78,16 +87,22 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 ## 中文实现导读
 
-克隆仓库后，用浏览器打开 [docs/index.html](docs/index.html)，或解压 [docs/guide.zip](docs/guide.zip) 后双击其中的 `index.html`。GitHub 的 HTML 文件页面只展示源文件。正文、跳转、搜索和主题切换都可以离线使用。打开源代码链接需要网络和私有仓库访问权限。
+| 阅读环境 | 入口 |
+| --- | --- |
+| GitHub 和本地编辑器 | [完整中文手册](docs/README.md)，可直接阅读，无需运行脚本 |
+| 运行中的工作台 | 登录后点「更多 → 使用文档」，默认地址为 [本机导读](http://127.0.0.1:8787/docs/) |
+| 无网络环境 | 从本地直接打开 `docs/index.html`，或解压 [guide.zip](docs/guide.zip) 后双击其中的 `index.html` |
 
-导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 15 章、82 处源码定位。版本固定在 [04fcff4](https://github.com/baozibz/pi-dsh-web/commit/04fcff43875183f6b9e998a8ec7584bdcd2cacd6)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
+若预览器显示空白，优先使用 [Markdown 正文](docs/README.md#docs)。章节、示例和源码定位都在其中。GitHub 源码链接需要网络和私有仓库访问权限。
+
+导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章、93 处源码定位。版本固定在 [aaca1d5](https://github.com/baozibz/pi-dsh-web/commit/aaca1d5f92f2a5acb252bbb82ccb153f2efad9e2)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
 
 | 目的 | 导读章节 |
 | --- | --- |
-| 快速运行、登录和排查连接 | 第 1–3 章 |
-| 跟踪 Pi 如何处理事件、预设、审批和文件 | 第 4–7 章 |
-| 理解历史、团队工作流、终端、任务和 MCP | 第 8–12 章 |
-| 重现模型验证、了解容器模板和实现差异 | 第 13–15 章 |
+| 快速运行、登录和 [Codex 配置](docs/README.md#codex) | 第 1–4 章 |
+| 查阅 [HTTP 示例](docs/README.md#http)、Pi 事件、预设、审批和文件 | 第 5–9 章 |
+| 理解历史、团队工作流、终端、任务和 MCP | 第 10–14 章 |
+| 验证模型、查看容器模板、[排查空白页](docs/README.md#docs) 和核对差异 | 第 15–18 章 |
 
 使用已安装的 repo-guide 更新文档时，先修改根目录 `guide.json` 中的版本和引用，然后在项目根目录运行以下命令。示例采用 Codex 默认技能目录。
 
@@ -95,6 +110,9 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 $builder = "$HOME/.codex/skills/repo-guide/scripts/build.py"
 python -X utf8 $builder guide.json . docs --check
 python -X utf8 $builder guide.json . docs
+npm run docs:markdown
+npm run docs:check
+npm run verify-docs
 ```
 
 ## 测试与源码
@@ -105,6 +123,8 @@ npm test
 npm run real
 npm run smoke
 npm run verify-write
+# 已启用 PI_CODEX_MODEL 时可执行
+npm run verify-codex
 ```
 
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
@@ -112,7 +132,7 @@ npm run verify-write
 - `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上通过 17 项测试。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
+本次在 Windows 和 Node.js 24.22 上通过 19 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[进程和 MCP](server/process.ts) 阅读实现。
 

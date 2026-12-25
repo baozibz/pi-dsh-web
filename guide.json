@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从一句提问到工作区里的真实改动",
-  "version": "0.1.0 · 04fcff4",
+  "version": "0.1.0 · aaca1d5",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "04fcff43875183f6b9e998a8ec7584bdcd2cacd6",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6",
+  "revision": "aaca1d5f92f2a5acb252bbb82ccb153f2efad9e2",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/aaca1d5f92f2a5acb252bbb82ccb153f2efad9e2",
   "intro": "在工作区写下一个随机编号。跟随它经过浏览器、Pi、文件工具和 SQLite，再看一次审批、一次冲突或一次重启怎样改变结果。",
   "audience": "希望本机运行工作台的用户、排查工具调用的维护者，以及准备独立实现类似 Web 端的 TypeScript 开发者。",
-  "scope": "按 04fcff4 的源码追踪 Pi 实现。基准是 DeepSeek Harness e018ed8 的 Web 装配和预设。Windows 上验证了 Node、Edge、Ollama 及部分本机进程。容器、官方云服务、原生沙箱和完整第三方插件兼容性未验证。",
+  "scope": "按 aaca1d5 的源码追踪 Pi 实现。基准是 DeepSeek Harness e018ed8 的 Web 装配和预设。Windows 上验证了 Node、Edge、Ollama、Codex 及部分本机进程。容器、官方云服务、原生沙箱和完整第三方插件兼容性未验证。",
   "picks": [
     [
       "第一次运行",
@@ -89,8 +89,8 @@
         {
           "source": [
             "test/real.ts",
-            32,
-            44,
+            36,
+            48,
             "assert.equal(h.session.status"
           ]
         },
@@ -108,8 +108,8 @@
         {
           "source": [
             "package.json",
-            11,
-            19,
+            13,
+            21,
             "\"build\":"
           ]
         },
@@ -219,8 +219,8 @@
         {
           "source": [
             "server/main.ts",
-            549,
-            560,
+            566,
+            577,
             "const server = createServer"
           ]
         },
@@ -238,8 +238,8 @@
         {
           "source": [
             "server/main.ts",
-            57,
-            65,
+            60,
+            68,
             "function verify("
           ]
         },
@@ -290,6 +290,117 @@
       ]
     },
     {
+      "id": "codex",
+      "title": "怎样使用本机已登录的 Codex？",
+      "group": "快速上手",
+      "blocks": [
+        "已经在本机登录 Codex 时，可用 Pi 的原生 Codex Responses 接口。浏览器显示的是模型 ID。首次切换建议使用新会话，避免把旧模型的历史一并交给新模型。",
+        {
+          "h3": "启用并验证"
+        },
+        "本机运行 Node 服务的用户需要能读取自己的 Codex 登录状态。将下方配置加入项目的 .env，然后重新启动。模型 ID 需要同时在本机账号可用列表和当前 Pi 版本中出现。示例来自本次验证环境。",
+        {
+          "code": [
+            ".env 示例",
+            "PI_CODEX_MODEL=gpt-6.3-astra"
+          ]
+        },
+        {
+          "code": [
+            "PowerShell · 启动和独立验证",
+            "npm start\n# 在另一个终端执行\nnpm run verify-codex"
+          ]
+        },
+        "登录工作台后，确认输入区右下角显示选定模型。浏览器记忆的上次选择和已有会话的模型会保留。需要时点击模型名称重新选择。设置中的「测试连接」只验证单次响应，verify-codex 会在独立临时工作区检查真实工具结果和最终答案。",
+        {
+          "source": [
+            "test/real.ts",
+            7,
+            20,
+            "const useCodex"
+          ]
+        },
+        {
+          "h3": "从模型配置到调用"
+        },
+        {
+          "trace": [
+            [
+              "启动配置",
+              "本地目录",
+              "启用时使用 Pi 的模型描述创建数据库记录。只写入元数据。",
+              [
+                "server/codex.ts",
+                21,
+                40,
+                "export function configureCodex"
+              ]
+            ],
+            [
+              "Agent",
+              "固定提供方",
+              "按来源分支，使用 Pi 的 Codex 流式协议和顺序工具执行。",
+              [
+                "server/models.ts",
+                87,
+                105,
+                "config.source === \"codex\""
+              ]
+            ],
+            [
+              "提供方",
+              "本地登录",
+              "每次请求需要凭据时读取本机登录，不在浏览器储存副本。",
+              [
+                "server/codex.ts",
+                48,
+                63,
+                "function codexLogin"
+              ]
+            ]
+          ]
+        },
+        "服务读取 CODEX_HOME 下的 auth.json，未指定时使用当前用户主目录的 .codex。登录与续期由 Codex 自身处理。禁止在模型页面修改受管模型的地址，也不需要把登录文件粘贴到页面或复制进项目。",
+        {
+          "warn": "模型切换会改变数据接收方。选择远程模型后，当前对话、选中的附件和工具结果会提交给相应服务。工作台凭据持有人可使用此集成。不要将登录文件、.env 或数据卷加入 Git。"
+        },
+        {
+          "h3": "连接超时或没有回复"
+        },
+        {
+          "table": [
+            [
+              "现象",
+              "如何处理"
+            ],
+            [
+              "找不到有效登录",
+              "在运行工作台的同一用户下重新登录 Codex，再点测试连接。"
+            ],
+            [
+              "Pi 不支持该 ID",
+              "在本机 Codex 可用模型和项目锁定的 Pi 目录中选择共同支持的 ID。"
+            ],
+            [
+              "网络直连超时",
+              "如系统已配置信任的代理，将 HTTPS_PROXY 设为实际地址，NO_PROXY 包含 localhost、127.0.0.1 和 ::1。用 npm start 启动。"
+            ],
+            [
+              "刷新后仍是旧模型",
+              "新建会话，在输入区切换模型。已保存的历史会话继续沿用各自模型。"
+            ],
+            [
+              "容器中没有 Codex 登录",
+              "本机登录不会自动挂入容器。当前 Compose 模板配置的是兼容 API 地址与密钥。"
+            ]
+          ]
+        },
+        {
+          "verified": "本机 gpt-6.3-astra 通过工作台的连接探测返回 Pi OK，独立测试调用 read 并返回当次生成的 PI-47e1196b。未使用用户已有会话作为测试输入。"
+        }
+      ]
+    },
+    {
       "group": "执行机制",
       "id": "browser",
       "title": "发送之后，浏览器为什么还要订阅事件？",
@@ -298,8 +409,8 @@
         {
           "source": [
             "web/app.ts",
-            2242,
-            2255,
+            2244,
+            2257,
             "async function send("
           ]
         },
@@ -311,8 +422,8 @@
               "首条消息发出前取得新的会话 ID。",
               [
                 "web/app.ts",
-                2275,
-                2282,
+                2277,
+                2284,
                 "const session = await api(\"new\""
               ]
             ],
@@ -322,8 +433,8 @@
               "空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。",
               [
                 "server/main.ts",
-                298,
-                304,
+                311,
+                317,
                 "if (engine.active.has(id))"
               ]
             ],
@@ -333,8 +444,8 @@
               "把思考和正文增量区分为两个键。",
               [
                 "server/engine.ts",
-                1017,
-                1025,
+                1020,
+                1028,
                 "e.type === \"message_update\""
               ]
             ],
@@ -358,8 +469,8 @@
         {
           "source": [
             "server/engine.ts",
-            916,
-            931,
+            919,
+            934,
             "const running = this.active.get(id)"
           ]
         },
@@ -399,6 +510,100 @@
       ]
     },
     {
+      "id": "http",
+      "title": "如何用接口复现一次会话？",
+      "group": "执行机制",
+      "blocks": [
+        "工作台使用同源 HTTP JSON。除事件流和静态资源外，业务操作通过 POST 完成。下面的脚本适用于已配置固定 PI_TOKEN 且终端持有同一环境变量的本机服务。不要将真实令牌写入脚本。",
+        {
+          "code": [
+            "PowerShell · 新建只读会话并读取历史",
+            "$base = \"http://127.0.0.1:8787\"\nfunction Invoke-PiOperation([string]$Operation, [hashtable]$Body) {\n  Invoke-RestMethod -Uri \"$base/api/$Operation\" -Method Post -Headers @{\n    Authorization = \"Bearer $env:PI_TOKEN\"\n  } -ContentType \"application/json; charset=utf-8\" -Body ($Body | ConvertTo-Json -Depth 6)\n}\n$state = Invoke-PiOperation \"state\" @{}\n$state.models | Select-Object id, source, context\n$chat = Invoke-PiOperation \"new\" @{\n  space = \"default\"\n  model = $state.models[0].id\n  permission = \"read\"\n}\nInvoke-PiOperation \"prompt\" @{\n  id = $chat.id\n  requestId = [guid]::NewGuid().ToString()\n  text = \"请只回复 Pi OK\"\n}\n$deadline = (Get-Date).AddMinutes(2)\ndo {\n  Start-Sleep -Milliseconds 500\n  $history = Invoke-PiOperation \"history\" @{ id = $chat.id }\n} while ($history.session.status -eq \"running\" -and (Get-Date) -lt $deadline)\n$history.session | Select-Object status, error, steps\n$history.messages | Select-Object -Last 1"
+          ]
+        },
+        {
+          "h3": "请求和事件分别解决什么问题"
+        },
+        {
+          "table": [
+            [
+              "入口",
+              "输入",
+              "可观察结果"
+            ],
+            [
+              "GET /healthz",
+              "无需凭据",
+              "进程响应。模型可用性需单独探测。"
+            ],
+            [
+              "POST /api/state",
+              "空对象",
+              "工作区、会话、已配置模型、审批列表和任务。"
+            ],
+            [
+              "POST /api/new",
+              "space、model、permission",
+              "返回会话对象，保存其 id。"
+            ],
+            [
+              "POST /api/prompt",
+              "id、text、requestId",
+              "空闲会话返回 accepted，完成状态另查 history。"
+            ],
+            [
+              "GET /api/events",
+              "已登录的同源客户端",
+              "流式返回增量、工具、审批、任务变更和完成事件。"
+            ],
+            [
+              "POST /api/history",
+              "会话 id",
+              "返回 session、messages、live、changes。"
+            ],
+            [
+              "POST /api/answer",
+              "审批 id、ok，可选 answer",
+              "只处理对应的待确认项。先核对关联会话、类型和明细。"
+            ],
+            [
+              "POST /api/stop",
+              "会话 id",
+              "中断正在进行的操作。已写入的文件需另行撤销。"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "server/main.ts",
+            124,
+            137,
+            "case \"history\":"
+          ]
+        },
+        {
+          "source": [
+            "server/main.ts",
+            319,
+            325,
+            "case \"answer\":"
+          ]
+        },
+        {
+          "h3": "失败时保留哪些证据"
+        },
+        "HTTP 401 先检查登录。HTTP 400 查看 JSON 中的 error 字段。已受理的请求若执行失败，检查 session.status 和 session.error。若尚有待审批项，在界面核对后处理。超过脚本的轮询时限只会停止本地等待，服务端请求可能仍在执行。",
+        {
+          "source": [
+            "server/main.ts",
+            584,
+            597,
+            "path === \"/api/events\""
+          ]
+        }
+      ]
+    },
+    {
       "group": "执行机制",
       "id": "engine",
       "title": "Pi 怎样把模型的 read 请求变成文本？",
@@ -412,8 +617,8 @@
               "根据会话、模型和权限建立本轮工具表。",
               [
                 "server/engine.ts",
-                995,
-                1001,
+                998,
+                1004,
                 "const tools = await this.tools"
               ]
             ],
@@ -423,8 +628,8 @@
               "设置顺序工具执行，streamSimple 负责请求 OpenAI 兼容接口。",
               [
                 "server/models.ts",
-                109,
-                118,
+                89,
+                98,
                 "return new Agent("
               ]
             ],
@@ -434,8 +639,8 @@
               "read 接受相对路径，按行号和行数截取文本。",
               [
                 "server/engine.ts",
-                390,
-                401,
+                393,
+                404,
                 "Read a UTF-8 workspace"
               ]
             ],
@@ -445,8 +650,8 @@
               "保存已结束消息，另发消息事件给客户端。",
               [
                 "server/engine.ts",
-                1041,
-                1045,
+                1044,
+                1048,
                 "this.db.append(id, record)"
               ]
             ]
@@ -459,8 +664,8 @@
         {
           "source": [
             "server/models.ts",
-            12,
-            30,
+            14,
+            32,
             "function seedModels"
           ]
         },
@@ -468,17 +673,17 @@
         {
           "source": [
             "server/models.ts",
-            67,
-            71,
+            73,
+            77,
             "old?.endpoint"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            96,
-            99,
-            "models: db.all(\"models\")"
+            106,
+            109,
+            ".map(({ key, ...m })"
           ]
         },
         {
@@ -488,8 +693,8 @@
         {
           "source": [
             "server/engine.ts",
-            1002,
-            1010,
+            1005,
+            1013,
             "finishTurn:"
           ]
         },
@@ -554,16 +759,16 @@
         {
           "source": [
             "server/engine.ts",
-            731,
-            740,
+            734,
+            743,
             "s.profile === \"chat\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            821,
-            834,
+            824,
+            837,
             "\"batch_read\""
           ]
         },
@@ -574,16 +779,16 @@
         {
           "source": [
             "web/app.ts",
-            2660,
-            2676,
+            2662,
+            2678,
             "act === \"executePlan\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            368,
-            377,
+            371,
+            380,
             "const readOnly ="
           ]
         },
@@ -628,8 +833,8 @@
               "ask 权限等待确认，取消时不得进入文件写入。",
               [
                 "server/engine.ts",
-                369,
-                378,
+                372,
+                381,
                 "const save = async"
               ]
             ],
@@ -653,8 +858,8 @@
         {
           "source": [
             "server/main.ts",
-            312,
-            323,
+            325,
+            336,
             "case \"undo\":"
           ]
         },
@@ -676,16 +881,16 @@
         {
           "source": [
             "web/app.ts",
-            2155,
-            2168,
+            2157,
+            2170,
             "async function reference"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            381,
-            388,
+            384,
+            391,
             "Show a workspace deliverable"
           ]
         },
@@ -764,16 +969,16 @@
         {
           "source": [
             "server/main.ts",
-            258,
-            273,
+            271,
+            286,
             "case \"truncate\":"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1082,
-            1102,
+            1085,
+            1105,
             "async compact("
           ]
         },
@@ -805,8 +1010,8 @@
         {
           "source": [
             "server/engine.ts",
-            1011,
-            1020,
+            1014,
+            1023,
             "const starts = new Map"
           ]
         },
@@ -829,8 +1034,8 @@
         {
           "source": [
             "server/engine.ts",
-            262,
-            280,
+            265,
+            283,
             "  childSession("
           ]
         },
@@ -841,8 +1046,8 @@
         {
           "source": [
             "server/engine.ts",
-            339,
-            363,
+            342,
+            366,
             "async workflow("
           ]
         },
@@ -886,8 +1091,8 @@
         {
           "source": [
             "server/engine.ts",
-            1049,
-            1064,
+            1052,
+            1067,
             "for (let round = 1"
           ]
         }
@@ -910,8 +1115,8 @@
         {
           "source": [
             "web/app.ts",
-            1828,
-            1845,
+            1830,
+            1847,
             "async function terminal("
           ]
         },
@@ -999,8 +1204,8 @@
         {
           "source": [
             "web/app.ts",
-            1934,
-            1948,
+            1936,
+            1950,
             "async function renderJobs"
           ]
         }
@@ -1023,8 +1228,8 @@
         {
           "source": [
             "server/main.ts",
-            622,
-            626,
+            641,
+            645,
             "engine.tick()"
           ]
         },
@@ -1035,8 +1240,8 @@
         {
           "source": [
             "server/engine.ts",
-            205,
-            221,
+            208,
+            224,
             "async runTask"
           ]
         },
@@ -1047,16 +1252,16 @@
         {
           "source": [
             "server/engine.ts",
-            222,
-            232,
+            225,
+            235,
             "taskId: id"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            247,
-            256,
+            250,
+            259,
             "setTimeout(cancel, 300000)"
           ]
         },
@@ -1111,8 +1316,8 @@
         {
           "source": [
             "server/engine.ts",
-            460,
-            469,
+            463,
+            472,
             "Read a workspace skill"
           ]
         },
@@ -1131,8 +1336,8 @@
         {
           "source": [
             "server/engine.ts",
-            868,
-            886,
+            871,
+            889,
             "const name = \"mcp__"
           ]
         },
@@ -1143,8 +1348,8 @@
         {
           "source": [
             "server/engine.ts",
-            699,
-            718,
+            702,
+            721,
             "const endpoint = settings.searchUrl"
           ]
         },
@@ -1166,7 +1371,7 @@
           ]
         },
         {
-          "verified": "在 Windows、Node.js 24.22、Edge 和本机 Ollama 上，17 项自动化测试通过。模型接口复测中，Qwen2.5 7B 返回 PI-997b286e，Qwen3 8B 返回 PI-671bab87。另一次 Edge 测试用新文件得到 PI-9266c3a5 并验证刷新。"
+          "verified": "在 Windows、Node.js 24.22、Edge 和本机 Ollama 上，19 项自动化测试通过。模型接口复测中，Qwen2.5 7B 返回 PI-997b286e，Qwen3 8B 返回 PI-671bab87。另一次 Edge 测试用新文件得到 PI-9266c3a5 并验证刷新。"
         },
         {
           "h3": "模型调用了 read，为什么回答为空？"
@@ -1175,8 +1380,8 @@
         {
           "source": [
             "server/engine.ts",
-            390,
-            409,
+            393,
+            412,
             "Read a UTF-8 workspace"
           ]
         },
@@ -1320,6 +1525,91 @@
       ]
     },
     {
+      "id": "docs",
+      "title": "打开文档为什么会看到空白页？",
+      "group": "失败与验证",
+      "blocks": [
+        "先确认打开位置。仓库的 HTML 文件预览、工作台提供的导读页面和解压后的离线文件有不同的运行环境。选择下面与当前入口对应的方式。",
+        {
+          "table": [
+            [
+              "打开位置",
+              "正确入口",
+              "检查方法"
+            ],
+            [
+              "GitHub",
+              "仓库的 docs/README.md",
+              "应直接显示目录、章节、表格、代码和源码链接。"
+            ],
+            [
+              "本机工作台",
+              "登录后点更多 → 使用文档",
+              "打开 /docs/，切换章节后地址以 #c- 和章节 ID 结尾。"
+            ],
+            [
+              "不执行脚本的预览器",
+              "打开 docs/README.md",
+              "正文无需 JavaScript，仍能看到源码定位。"
+            ],
+            [
+              "离线导读",
+              "先将 guide.zip 解压，再打开 index.html",
+              "点击前言和目录，搜索 createAgent。"
+            ],
+            [
+              "登录已过期",
+              "重新登录，再打开 /docs/",
+              "仅服务首页的健康检查成功不能证明已登录。"
+            ]
+          ]
+        },
+        {
+          "h3": "如何避免后续只更新其中一种格式"
+        },
+        "guide.json 是两种阅读版本的共同输入。repo-guide 生成 HTML 和离线 ZIP。scripts/guide-markdown.ts 将章节、表格和证据转换为 GitHub 可展示的 Markdown。修改来源后同时重新生成，并校验链接、正文和 ZIP。",
+        {
+          "source": [
+            "scripts/guide-markdown.ts",
+            57,
+            75,
+            "function block("
+          ]
+        },
+        {
+          "source": [
+            "server/docs.ts",
+            13,
+            29,
+            "export function serveDocs"
+          ]
+        },
+        {
+          "code": [
+            "PowerShell · 维护和自测",
+            "$builder = \"$HOME/.codex/skills/repo-guide/scripts/build.py\"\npython -X utf8 $builder guide.json . docs --check\npython -X utf8 $builder guide.json . docs\nnpm run docs:markdown\nnpm run docs:check\nnpm run verify-docs\nnpm test"
+          ]
+        },
+        "浏览器测试从工作台菜单进入页面，逐章确认标题和可见正文，再对磁盘上的 HTML 做同样检查。服务测试检查未登录提示、只读文字入口、未知路径响应和 ZIP 内网页一致性。",
+        {
+          "source": [
+            "test/docs.ts",
+            39,
+            61,
+            "for (const doc of [online, offline])"
+          ]
+        },
+        {
+          "source": [
+            "test/integration.test.ts",
+            39,
+            55,
+            "docs require login"
+          ]
+        }
+      ]
+    },
+    {
       "group": "复刻与扩展",
       "id": "replica",
       "title": "如何独立实现并验收同类工作台？",
@@ -1367,16 +1657,16 @@
         {
           "source": [
             "server/main.ts",
-            105,
-            117,
+            118,
+            130,
             "async function api("
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            912,
-            927,
+            915,
+            930,
             "async run(id:"
           ]
         },
