@@ -626,6 +626,19 @@ function selectors() {
           trace ? "对话" : "轨迹",
           trace ? "messages-square" : "route",
         ) +
+          (state.jobCounts?.[sid]
+            ? btn(
+                "panel",
+                "后台 " +
+                  state.jobCounts[sid].running +
+                  "/" +
+                  state.jobCounts[sid].total,
+                "square-terminal",
+                "jobs",
+                "",
+                "运行中 / 全部后台任务",
+              )
+            : "") +
           btn("todo", "清单", "list-checks") +
           btn("agents", "", "network", sid, "", "子会话与工作流") +
           btn("export", "", "download", sid, "", "导出")
@@ -1138,6 +1151,7 @@ async function openSession(id = "", newSpace = space) {
   space = next;
   collapsed.delete(space);
   sid = id;
+  unboundJobs = false;
   localStorage.sid = id;
   localStorage.space = space;
   trace = false;
@@ -1197,7 +1211,20 @@ function events() {
           return;
         }
         if (ev === "jobs") {
-          if (tab === "jobs" && space === data.space) await renderJobs();
+          const previous = state.jobCounts?.[sid];
+          state.jobCounts = data.counts || {};
+          if (
+            JSON.stringify(previous) !== JSON.stringify(state.jobCounts[sid])
+          ) {
+            selectors();
+            draw();
+          }
+          if (
+            tab === "jobs" &&
+            space === data.space &&
+            (data.sid || "") === jobsOwner()
+          )
+            await renderJobs();
           return;
         }
         if (ev === "warning") {
@@ -1933,14 +1960,21 @@ async function terminal(op = "", id = "", extra: Record<string, string> = {}) {
   resize.observe($("#screen"));
 }
 let jobsVersion = 0;
+let unboundJobs = false;
+const jobsOwner = () => (unboundJobs ? "" : sid);
+const jobStatus = {
+  running: "运行中",
+  stopping: "正在停止",
+  completed: "已完成",
+  killed: "已取消",
+  failed: "已失败",
+};
 async function renderJobs(): Promise<void> {
   const version = ++jobsVersion;
-  const jobs: {
-    id: string;
-    command: string;
-    code: number | null;
-    output: string;
-  }[] = await api("jobs", { space });
+  const owner = jobsOwner();
+  const jobs: (import("../shared/types.ts").JobInfo & { output: string })[] =
+    await api("jobs", { space, sid: owner });
+  if (owner !== jobsOwner()) return;
   if (jobsVersion !== version || tab !== "jobs" || !$("#jobRows")) return;
   const root = $("#jobRows");
   for (const row of root.querySelectorAll("details"))
@@ -1955,18 +1989,48 @@ async function renderJobs(): Promise<void> {
       node.open = true;
       html(
         node,
-        "<summary></summary><pre></pre>" + btn("kill", "停止", "square", j.id),
+        "<summary></summary><small></small><pre></pre>" +
+          row(
+            btn("copyJob", "复制", "copy", j.id),
+            btn("expandJob", "展开", "chevrons-down", j.id),
+            btn("kill", "停止", "square", j.id),
+          ),
       );
       root.prepend(node);
       draw();
     }
     node.querySelector("summary").textContent =
-      mask(j.command) + " · " + (j.code === null ? "运行中" : "退出 " + j.code);
+      mask(j.label) +
+      " · " +
+      jobStatus[j.status] +
+      (j.code === null ? "" : " · 退出 " + j.code);
+    node.querySelector("small").textContent =
+      (j.kind === "pwsh" ? "PowerShell" : "Bash") +
+      " · " +
+      time(j.started) +
+      (j.ended
+        ? " · " + ((j.ended - j.started) / 1000).toFixed(1) + " 秒"
+        : "") +
+      (j.signal ? " · " + j.signal : "") +
+      (j.reason ? " · " + j.reason : "") +
+      (j.dropped ? " · 较早的 " + j.dropped + " 个字符已丢弃" : "");
     const pre = node.querySelector("pre");
     const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
-    pre.textContent = mask(j.output);
+    const lines = j.output.split("\n");
+    const expand = node.querySelector<HTMLButtonElement>(
+      "[data-act=expandJob]",
+    );
+    const expanded = node.dataset.expanded === "true";
+    expand.hidden = lines.length <= 16;
+    expand.querySelector("span").textContent = expanded
+      ? "收起"
+      : "展开其余 " + Math.max(0, lines.length - 16) + " 行";
+    pre.textContent = mask(
+      (expanded ? j.output : lines.slice(-16).join("\n")) || "（无输出）",
+    );
     if (atEnd) pre.scrollTop = pre.scrollHeight;
-    node.querySelector("button").hidden = j.code !== null;
+    node.querySelector<HTMLButtonElement>("[data-act=kill]").hidden =
+      j.status !== "running";
   }
 }
 async function panel(name: string) {
@@ -2063,12 +2127,23 @@ async function panel(name: string) {
     );
   }
   if (tab === "jobs") {
+    if (!sid) unboundJobs = false;
     html(
       "#tools",
       row(
+        sid
+          ? btn(
+              "jobsScope",
+              unboundJobs ? "返回本会话" : "查看未绑定任务",
+              "list-filter",
+            )
+          : "",
         btn("job", "运行命令", "play"),
         btn("panel", "刷新", "refresh-cw", "jobs"),
-      ) + '<div id="jobRows"></div>',
+      ) +
+        '<p class="sub">' +
+        (jobsOwner() ? "当前会话" : "工作区内未绑定会话的手动任务") +
+        '</p><div id="jobRows"></div>',
     );
     await renderJobs();
   }
@@ -2276,6 +2351,7 @@ async function send(steer = false): Promise<unknown> {
     if (!sid) {
       const session = await api("new", { ...draft, space });
       sid = session.id;
+      if (tab === "jobs") await panel("jobs");
       localStorage.sid = sid;
       state.sessions.unshift(session);
       renderSidebar();
@@ -3378,19 +3454,37 @@ async function action(
     await loadHistory();
     return panel("changes");
   }
+  if (act === "jobsScope") {
+    unboundJobs = !unboundJobs;
+    return panel("jobs");
+  }
+  if (act === "expandJob") {
+    const node = $("#job-" + id);
+    node.dataset.expanded = String(node.dataset.expanded !== "true");
+    return renderJobs();
+  }
+  if (act === "copyJob") {
+    const jobs = await api("jobs", { space, sid: jobsOwner() });
+    const job = jobs.find((j: { id: string }) => j.id === id);
+    if (job) {
+      await navigator.clipboard.writeText(mask(job.output));
+      toast("已复制任务输出");
+    }
+    return;
+  }
   if (act === "job")
     return ask(
       "运行后台命令",
       "以服务进程权限执行，最长 " + (state.settings.timeout || 600) + " 秒",
       "",
       async (command) => {
-        await api("job", { space, command });
+        await api("job", { space, command, sid: jobsOwner() });
         await panel("jobs");
       },
       "area",
     );
   if (act === "kill") {
-    await api("kill", { space, id });
+    await api("kill", { space, id, sid: jobsOwner() });
     return panel("jobs");
   }
   if (act === "newTerminal")

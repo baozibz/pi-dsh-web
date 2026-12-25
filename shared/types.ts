@@ -69,6 +69,23 @@ export interface Prompt {
   steer?: boolean;
   requestId?: string;
 }
+export type JobStatus =
+  "running" | "stopping" | "completed" | "killed" | "failed";
+export interface JobInfo {
+  id: string;
+  space: string;
+  sid: string;
+  kind: "pwsh" | "bash";
+  status: JobStatus;
+  label: string;
+  command: string;
+  started: number;
+  ended?: number;
+  code: number | null;
+  signal?: string;
+  reason?: string;
+  dropped: number;
+}
 export interface Task {
   id: string;
   name: string;
@@ -137,6 +154,7 @@ export interface Approval {
   detail: string;
 }
 export interface State {
+  jobCounts: Record<string, { running: number; total: number }>;
   models: (Omit<ModelConfig, "key"> & { secured: boolean })[];
   spaces: Workspace[];
   sessions: Session[];

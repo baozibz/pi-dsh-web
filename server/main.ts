@@ -90,6 +90,7 @@ function staticFile(path: string, res: ServerResponse) {
 const getSession = (id: string) => db.get("sessions", id);
 function snapshot(): State {
   return {
+    jobCounts: engine.jobs.counts(),
     spaces: db.all("spaces"),
     sessions: db
       .all("sessions")
@@ -251,6 +252,7 @@ async function api(op: string, a: Record<string, any>) {
     case "remove":
       askIdle(id);
       check(!db.all("sessions").some((x) => x.parent === id), "请先处理子会话");
+      engine.jobs.clearSession(id);
       db.replace(id, []);
       for (const edit of db.all("changes"))
         if (edit.sid === id) db.del("changes", edit.id);
@@ -378,11 +380,16 @@ async function api(op: string, a: Record<string, any>) {
     case "git":
       return { output: await git(root(), a.action) };
     case "jobs":
-      return engine.jobs.list(space);
     case "kill":
-      return engine.jobs.stop(id, space);
-    case "job":
-      return { id: engine.jobs.start(root(), space, a.command).id };
+    case "job": {
+      const sid = a.sid || "";
+      if (sid) check(getSession(sid).space === space, "会话不在当前工作区");
+      if (op === "kill") return engine.jobs.stop(id, space, sid);
+      if (op === "jobs") return engine.jobs.list(space, sid);
+      return {
+        id: engine.jobs.start(root(), space, a.command, { sid }).info.id,
+      };
+    }
     case "task":
       return engine.saveTask(a);
     case "taskAction": {
@@ -636,6 +643,7 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }));
   }
 });
+process.once("exit", () => engine.jobs.shutdown());
 const terminals = new Terminals();
 terminals.listen(server, verify, devices);
 setInterval(() => engine.tick(), 2000).unref();

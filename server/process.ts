@@ -9,11 +9,11 @@ import pty from "@lydell/node-pty";
 import { check, uuid, required } from "./store.ts";
 
 const win = process.platform === "win32";
-const shell = win
+export const shell = win
   ? process.env.SystemRoot +
     "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
   : "/bin/bash";
-const init = win ? ["-NoLogo", "-NoProfile"] : [];
+export const init = win ? ["-NoLogo", "-NoProfile"] : [];
 export function env() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k]) =>
@@ -206,106 +206,6 @@ export async function git(cwd: string, action: string) {
     )
   ).stdout;
 }
-export class Jobs {
-  notify: (space: string) => void = () => {};
-  private pending = new Set<string>();
-  private changed(space: string) {
-    if (this.pending.has(space)) return;
-    this.pending.add(space);
-    setTimeout(() => {
-      this.pending.delete(space);
-      this.notify(space);
-    }, 120).unref();
-  }
-  timeout = 600;
-  outputLimit = 64000;
-  items = new Map();
-  list(space: string) {
-    return [...this.items.values()]
-      .filter((j) => j.space === space)
-      .map(({ child, promise, ...rest }) => rest)
-      .reverse();
-  }
-  stop(id: string, space: string) {
-    const j = this.items.get(id);
-    check(j?.space === space, "找不到任务");
-    if (j.child && j.code == null) {
-      if (win)
-        execFile(
-          "taskkill",
-          ["/pid", String(j.child.pid), "/t", "/f"],
-          { windowsHide: true },
-          () => {},
-        );
-      else
-        try {
-          process.kill(-j.child.pid, "SIGKILL");
-        } catch {}
-    }
-  }
-  start(cwd: string, space: string, command: string, signal?: AbortSignal) {
-    required(command, 20000);
-    check(
-      [...this.items.values()].filter((j) => j.child).length < 12,
-      "后台任务已满",
-    );
-    const id = uuid();
-    const child = spawn(shell, [...init, win ? "-Command" : "-c", command], {
-      cwd,
-      env: env(),
-      windowsHide: true,
-      detached: !win,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const job: {
-      id: string;
-      space: string;
-      command: string;
-      child?: typeof child;
-      started: number;
-      output: string;
-      code: number | null;
-      promise?: Promise<{ code: number; output: string }>;
-    } = {
-      id,
-      space,
-      command,
-      child,
-      started: Date.now(),
-      output: "",
-      code: null,
-    };
-    this.items.set(id, job);
-    this.changed(space);
-    for (const stream of [child.stdout, child.stderr])
-      stream.setEncoding("utf8").on("data", (s) => {
-        job.output = (job.output + s).slice(-this.outputLimit);
-        this.changed(space);
-      });
-    const stop = () => this.stop(id, space);
-    const timer = setTimeout(stop, this.timeout * 1000);
-    signal?.addEventListener("abort", stop, { once: true });
-    job.promise = new Promise((resolve) => {
-      child.on("error", (e) => (job.output += e.message));
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", stop);
-        job.code = code ?? -1;
-        delete job.child;
-        this.changed(space);
-        resolve({ code: job.code, output: job.output });
-        if (this.items.size > 100)
-          for (const [k, v] of this.items)
-            if (!v.child) {
-              this.items.delete(k);
-              break;
-            }
-      });
-    });
-    return job;
-  }
-}
-
 export class Mcp {
   connections = new Map();
   close(id: string) {

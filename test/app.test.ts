@@ -23,7 +23,14 @@ async function setup(t: import("node:test").TestContext) {
       ? last.content.map((c: { text: string }) => c.text).join("")
       : last.content;
     const readZero = last.role === "user" && text === "readZero";
-    const call = readZero || (last.role === "user" && text === "change");
+    const background = last.role === "user" && text === "testBackground";
+    const notification =
+      last.role === "user" && text.startsWith("后台任务状态通知");
+    const call =
+      background ||
+      notification ||
+      readZero ||
+      (last.role === "user" && text === "change");
     if (text === "wait") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write(": wait\n\n");
@@ -35,17 +42,29 @@ async function setup(t: import("node:test").TestContext) {
           tool_calls: [
             {
               index: 0,
-              id: "abc",
+              id: notification ? "collect" : "abc",
               type: "function",
               function: {
-                name: readZero ? "read" : "write",
+                name: notification
+                  ? "job_output"
+                  : background
+                    ? process.platform === "win32"
+                      ? "pwsh"
+                      : "bash"
+                    : readZero
+                      ? "read"
+                      : "write",
                 arguments: JSON.stringify(
-                  readZero
-                    ? { path: "note.txt", offset: 0, limit: 0 }
-                    : {
-                        path: "sample.txt",
-                        content: "hello",
-                      },
+                  background
+                    ? { command: "echo NOTICE_VALUE", run_in_background: true }
+                    : notification
+                      ? { job_id: text.split("\n")[1].split(" ")[0] }
+                      : readZero
+                        ? { path: "note.txt", offset: 0, limit: 0 }
+                        : {
+                            path: "sample.txt",
+                            content: "hello",
+                          },
                 ),
               },
             },
@@ -300,6 +319,30 @@ test("cancellation interrupts a stalled model", async (t) => {
   await delay(250);
   await api("stop", { id });
   assert.equal((await wait(id)).session.status, "aborted");
+});
+test("Pi background command approval, owner wake, tool collection and no second notice", async (t) => {
+  const { api, id, wait, calls } = await setup(t);
+  await api("prompt", { id, text: "testBackground" });
+  let req;
+  for (let i = 0; i < 100 && !req; i++) {
+    req = (await api("state")).approvals[0];
+    await delay(30);
+  }
+  assert.equal(req.kind, "后台执行命令");
+  await api("answer", { id: req.id, ok: true });
+  for (let i = 0; i < 150 && calls.length < 4; i++) await delay(50);
+  const history = await wait(id);
+  assert.equal(history.session.status, "done");
+  assert.equal(calls.length, 4);
+  assert.equal(
+    history.messages.filter((m: { role: string }) => m.role === "user").length,
+    2,
+  );
+  const result = history.messages.find(
+    (m: { toolName: string }) => m.toolName === "job_output",
+  );
+  assert.match(result.content[0].text, /NOTICE_VALUE/);
+  assert.equal((await api("state")).jobCounts[id].running, 0);
 });
 test("cron and manual task run", async (t) => {
   const { api } = await setup(t);

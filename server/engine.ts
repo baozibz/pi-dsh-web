@@ -37,7 +37,8 @@ import {
   compare,
   type Snapshot,
 } from "./worktree.ts";
-import { Jobs, Mcp } from "./process.ts";
+import { Mcp } from "./process.ts";
+import { Jobs } from "./jobs.ts";
 import { teamRoot, writeItem } from "./team.ts";
 
 const str = { type: "string" },
@@ -122,7 +123,9 @@ export class Engine {
     this.jobs.timeout = settings?.timeout ?? 600;
     this.jobs.outputLimit = settings?.outputLimit ?? 64000;
     this.emit = emit;
-    this.jobs.notify = (space) => emit("jobs", { space });
+    this.jobs.notify = (space, sid) =>
+      emit("jobs", { space, sid, counts: this.jobs.counts() });
+    this.jobs.settled = (sid) => this.jobNotice(sid);
     for (const s of store.all("sessions"))
       if (s.status === "running") this.update(s.id, { status: "interrupted" });
     for (const task of store.all("tasks"))
@@ -132,6 +135,32 @@ export class Engine {
           running: false,
           error: "上次执行被中断",
         });
+  }
+  private wakes = new Map<string, number>();
+  private jobNotice(sid: string) {
+    if (this.active.has(sid)) return;
+    const jobs = this.jobs.takeNotices(sid);
+    if (!jobs.length) return;
+    const owner = this.db.get("sessions", sid, true);
+    if (
+      !owner ||
+      owner.archived ||
+      owner.status !== "done" ||
+      owner.mode === "plan" ||
+      owner.permission === "read" ||
+      owner.profile === "minimal" ||
+      owner.profile === "chat"
+    )
+      return;
+    const n = this.wakes.get(sid) || 0;
+    if (n >= 3) return;
+    this.wakes.set(sid, n + 1);
+    const text =
+      "后台任务状态通知（系统自动发送）。请使用 job_output 读取相关任务的结果，不要重复启动任务。\n" +
+      jobs.map((j) => j.id + " " + j.status + " exit=" + j.code).join("\n");
+    this.run(sid, { text }, true).catch((e) =>
+      this.emit("warning", { message: e.message }),
+    );
   }
   session(id: string) {
     return this.db.get("sessions", id);
@@ -545,41 +574,90 @@ export class Engine {
         ),
         tool(
           process.platform === "win32" ? "pwsh" : "bash",
-          "Run a command after user approval. Set background to true for long tasks.",
-          { command: str, background: flag },
+          "Run a command. run_in_background returns job_id immediately. Long foreground commands can promote to background. Track each job_id and collect results with job_output.",
+          {
+            command: str,
+            run_in_background: flag,
+            background: flag,
+            timeoutMs: { type: "integer", minimum: 1, maximum: 3600000 },
+            description: str,
+          },
           async (a, signal) => {
+            const background = a.run_in_background ?? a.background ?? false;
             if (s.permission !== "full")
-              await this.ask(s, "执行命令", a.command, signal);
-            signal?.throwIfAborted();
-            const job = this.jobs.start(
+              await this.ask(
+                s,
+                background ? "后台执行命令" : "执行命令",
+                a.command,
+                signal,
+              );
+            return this.jobs.execute(
               root,
               s.space,
+              s.id,
               a.command,
-              a.background ? undefined : signal,
+              {
+                background,
+                allowPromotion: s.profile !== "minimal",
+                description: a.description,
+                timeoutMs: a.timeoutMs,
+              },
+              signal,
             );
-            return a.background ? { job: job.id } : job.promise;
           },
           ["command"],
         ),
-        tool("job_list", "List subprocesses", {}, () =>
-          this.jobs.list(s.space).map(({ output, ...j }) => j),
+        tool(
+          "job_list",
+          "List this session's background jobs without consuming output",
+          {},
+          () =>
+            this.jobs
+              .roster(s.space, s.id, true)
+              .map(({ command, ...info }) => info),
         ),
         tool(
           "job_output",
-          "Read process output",
-          { id: str },
-          (a) =>
-            this.jobs.list(s.space).find((j) => j.id === a.id)?.output ??
-            "not found",
+          "Read new output for job_id. Optional wait ends at timeout without stopping the job. Use more to drain additional chunks.",
+          {
+            job_id: str,
+            id: str,
+            wait: flag,
+            timeout_ms: { type: "integer", minimum: 1 },
+          },
+          (a, signal) =>
+            this.jobs.read(
+              required(a.job_id ?? a.id, 100),
+              s.space,
+              s.id,
+              a.wait,
+              a.timeout_ms,
+              signal,
+            ),
+          [],
         ),
         tool(
           "job_kill",
-          "Stop a process with permission",
-          { id: str },
+          "Request cancellation of a session background job using job_id",
+          { job_id: str, id: str, reason: str },
           async (a, signal) => {
-            await this.ask(s, "终止任务", a.id, signal);
-            this.jobs.stop(a.id, s.space);
+            const id = required(a.job_id ?? a.id, 100);
+            const job = this.jobs
+              .roster(s.space, s.id, true)
+              .find((j) => j.id === id);
+            check(job, "找不到当前会话的后台任务");
+            if (job.code === null)
+              await this.ask(s, "终止任务", job.label + "\n" + id, signal);
+            signal?.throwIfAborted();
+            return this.jobs.stop(
+              id,
+              s.space,
+              s.id,
+              a.reason || "模型请求停止",
+              true,
+            );
           },
+          [],
         ),
         tool(
           "update_goal",
@@ -912,10 +990,11 @@ export class Engine {
       run.agent?.abort();
     }
   }
-  async run(id: string, input: Prompt) {
+  async run(id: string, input: Prompt, jobWake = false) {
     const s = this.session(id);
     const text = required(input.text);
     if (input.requestId && s.requestId === input.requestId) return;
+    if (!jobWake) this.wakes.delete(id);
     const running = this.active.get(id);
     if (running) {
       check(!running.workflow, "工作流运行中，请等待或停止");
@@ -925,8 +1004,10 @@ export class Engine {
         content: [{ type: "text", text }],
         timestamp: Date.now(),
       };
-      if (input.steer) running.agent.steer(msg);
-      else running.agent.followUp(msg);
+      if (input.steer) {
+        this.jobs.interruptWait(id);
+        running.agent.steer(msg);
+      } else running.agent.followUp(msg);
       this.emit("queued", { sid: id, text });
       return;
     }
@@ -1080,6 +1161,7 @@ export class Engine {
         error: run.cancel ? "" : run.error || "",
       });
       this.emit("finished", { sid: id });
+      setImmediate(() => this.jobNotice(id));
     }
   }
   async compact(id: string) {
