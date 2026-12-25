@@ -1423,8 +1423,10 @@ function renderPage() {
                 (m.vision ? " · 图片" : "") +
                 (m.reasoning ? " · 思考" : ""),
               btn("probe", "测试连接", "activity", m.id, "outline") +
-                btn("modelForm", "", "pencil", m.id, "", "编辑") +
-                btn("unmodel", "", "trash-2", m.id, "danger", "移除"),
+                (m.source === "codex"
+                  ? "<small>Codex · 本机登录</small>"
+                  : btn("modelForm", "", "pencil", m.id, "", "编辑") +
+                    btn("unmodel", "", "trash-2", m.id, "danger", "移除")),
             ),
           )
           .join("") + btn("modelForm", "添加模型", "plus", "", "outline");
@@ -3078,10 +3080,15 @@ async function action(
     if (plugin.type === "mcp") return action("probePlugin", id);
     return pluginDialog(id);
   }
+  if (act === "docs") {
+    window.open("/docs/", "_blank", "noopener,noreferrer");
+    return;
+  }
   if (act === "more")
     return menu(el, [
       ["pluginFilter", "浏览更多插件", "blocks", "discover"],
       ["addPlugin", "创建你的插件", "plus"],
+      ["docs", "使用文档", "book-open"],
     ]);
   if (act === "settings")
     return menu(el, [
@@ -3089,6 +3096,7 @@ async function action(
       ["prefs", "模型与密钥", "cpu", "models"],
       ["prefs", "用量统计", "chart-column", "usage"],
       ["prefs", "快捷键", "keyboard", "keys"],
+      ["docs", "使用文档", "book-open"],
       ["import", "导入聊天记录", "file-input"],
       ["devices", "已连接设备", "monitor-smartphone"],
       ["filterSet", "已归档会话", "archive", "archived"],
@@ -3527,12 +3535,16 @@ async function boot(token: string) {
   theme();
   if (token) await api("login", { token });
   state = await api("state");
+  const selected =
+    token &&
+    state.models.find((m) => m.id === launchModel && m.source === "codex");
+  if (selected) localStorage.model = selected.id;
   resetDraft();
   $("#gate").hidden = true;
   $("#app").hidden = false;
   $("#app").classList.toggle("fold", narrow.matches);
   await openSession(
-    byId("sessions", localStorage.sid)?.id || "",
+    selected ? "" : byId("sessions", localStorage.sid)?.id || "",
     spaceOf(localStorage.space).id,
   );
   events();
@@ -3547,6 +3559,7 @@ $("#login").onsubmit = async (e) => {
   }
 };
 setupResize();
+const launchModel = new URLSearchParams(location.hash.slice(1)).get("model");
 const launchToken = new URLSearchParams(location.hash.slice(1)).get("token");
 if (launchToken) history.replaceState(null, "", location.pathname);
 boot(launchToken).catch((e) => {

@@ -2,3 +2,4 @@ docs/index.html text eol=lf
 docs/guide.zip binary
 guide.json text eol=lf
 *.png binary
+docs/README.md text eol=lf

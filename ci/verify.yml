@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npm run build && npm test
+      - run: npm run docs:check && npm run build && npm test
       - name: Build and test the Docker service
         shell: bash
         run: |

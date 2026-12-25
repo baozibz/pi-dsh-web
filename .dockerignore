@@ -11,3 +11,7 @@ web/app.js
 !tsconfig.json
 !test/
 !test/**
+!docs/
+!docs/index.html
+!docs/guide.zip
+!docs/README.md

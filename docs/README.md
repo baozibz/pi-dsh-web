@@ -1,0 +1,588 @@
+# Pi DSH Web 使用与实现手册
+
+在工作区写下一个随机编号。跟随它经过浏览器、Pi、文件工具和 SQLite，再看一次审批、一次冲突或一次重启怎样改变结果。
+
+[项目首页](../README.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)
+
+## 从这里开始
+
+本页包含全部章节，可在 GitHub 直接阅读。运行工作台后也可点击「更多 → 使用文档」。离线版需要先解压 guide.zip，用浏览器打开其中的 index.html。使用不执行脚本的预览器时，请直接读本页。
+
+0.1.0 · 04fcff4　希望本机运行工作台的用户、排查工具调用的维护者，以及准备独立实现类似 Web 端的 TypeScript 开发者。
+
+按 04fcff4 的源码追踪 Pi 实现。基准是 DeepSeek Harness e018ed8 的 Web 装配和预设。Windows 上验证了 Node、Edge、Ollama 及部分本机进程。容器、官方云服务、原生沙箱和完整第三方插件兼容性未验证。
+
+| 章节 | 主题 | 页面 |
+| --- | --- | --- |
+| 1 | 快速上手 | [模型怎样知道文件里的随机编号？](#start) |
+| 2 | 快速上手 | [哪些组件随应用一起运行？](#map) |
+| 3 | 快速上手 | [谁能进入工作区，如何撤销访问？](#access) |
+| 4 | 执行机制 | [发送之后，浏览器为什么还要订阅事件？](#browser) |
+| 5 | 执行机制 | [Pi 怎样把模型的 read 请求变成文本？](#engine) |
+| 6 | 执行机制 | [切换模式究竟改变了什么？](#profiles) |
+| 7 | 执行机制 | [文件何时真正被改动？](#files) |
+| 8 | 执行机制 | [搜索、回退和压缩分别保留了什么？](#history) |
+| 9 | 执行机制 | [主会话如何把任务交给另一个模型？](#team) |
+| 10 | 执行机制 | [关闭侧栏以后终端去了哪里？](#terminal) |
+| 11 | 执行机制 | [自动化任务怎样避免重复启动？](#automation) |
+| 12 | 执行机制 | [哪些扩展会运行本机程序？](#extensions) |
+| 13 | 失败与验证 | [怎样区分模型、工具和界面故障？](#checks) |
+| 14 | 失败与验证 | [Docker 模板会保存哪些数据？](#deploy) |
+| 15 | 复刻与扩展 | [如何独立实现并验收同类工作台？](#replica) |
+
+<a id="start"></a>
+
+## 1. 模型怎样知道文件里的随机编号？
+
+给模型的问题中只写文件名，保留一个仅自己知道的随机编号。若轨迹有 read 的返回值，最终回答也包含它，就能分别核对工具和模型两段工作。
+
+### 在本机运行
+
+**PowerShell · 首次启动**
+
+```powershell
+gh repo clone baozibz/pi-dsh-web
+cd pi-dsh-web
+npm ci
+ollama list
+$env:PI_MODELS = "qwen3:8b"
+npm start
+```
+
+准备 Node.js 24.9 以上和已启动的 Ollama。列表中需要有配置的模型。首次打开终端给出的完整链接。右上角打开文件面板，新建 note.txt，保存任意随机编号。确认选择标准模式后发送下方问题。
+
+### 从输入到核验
+
+**输入示例**
+
+```text
+使用 read 工具读取 note.txt。文件里有一个随机编号，收到工具返回值后直接原样输出这个编号。
+```
+
+1. [发送](#browser)　组装提示及附件
+2. [执行](#engine)　Pi 调用工具
+3. [保存](#files)　核验文件和记录
+4. [复查](#checks)　刷新与回归测试
+
+> **实测**　Windows 的 Edge 测试中，Qwen3 8B 从测试临时目录读出 PI-9266c3a5。页面重载后保留了这个编号。每次测试都会重新生成值。
+
+源码见 [`test/harness.ts#L13–16`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/harness.ts#L13-L16) · `PI-" + randomUUID`
+
+源码见 [`test/real.ts#L32–44`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/real.ts#L32-L44) · `assert.equal(h.session.status`
+
+> **提示**　如果模型只复述了问题，先看轨迹是否出现 read。仅在聊天窗口看到一段文字，无法证明工作区访问成功。
+
+[回到目录](#从这里开始)
+
+<a id="map"></a>
+
+## 2. 哪些组件随应用一起运行？
+
+这个仓库可以在没有 DSH 安装目录的机器上独立启动。上游克隆目录用来对照行为。npm 只安装本项目声明的依赖，前端由 esbuild 打包，服务端直接执行可擦除类型的 TypeScript。
+
+源码见 [`package.json#L11–19`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/package.json#L11-L19) · `"build":`
+
+源码见 [`tsconfig.json#L13–18`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/tsconfig.json#L13-L18) · `erasableSyntaxOnly`
+
+| 组成 | 入口 | 责任 |
+| --- | --- | --- |
+| 浏览器 | web/index.html 与 web/app.ts | 渲染、输入、审批、事件订阅和文件面板 |
+| 服务 | server/main.ts | 登录、路由、状态快照、事件扇出和计时器 |
+| 智能体 | server/engine.ts 与 models.ts | 工具权限、模型调用、子会话和任务调度 |
+| 持久层 | server/store.ts | SQLite 对象、消息序列、文件路径和差异 |
+| 进程 | server/process.ts | PTY、命令、Git 和 MCP |
+| 共享定义 | shared/types.ts 与 catalog.ts | 消息周边数据、预设和内置插件目录 |
+
+下图的箭头表示调用或传输方向。终端输入使用单独的双向连接，避免混入模型消息。
+
+- [浏览器](#browser) → [HTTP](#access)
+- [浏览器](#browser) → [WebSocket](#terminal)
+- [HTTP](#access) → [Pi Agent](#engine)
+- [WebSocket](#terminal) → [PTY](#terminal)
+
+源码见 [`server/main.ts#L549–560`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L549-L560) · `const server = createServer`
+
+> **注意**　tsconfig 开启 strict 和 noImplicitAny，单独关闭了 strictNullChecks 与 useUnknownInCatchVariables。对象在 API 边界仍需要运行时校验。
+
+[回到目录](#从这里开始)
+
+<a id="access"></a>
+
+## 3. 谁能进入工作区，如何撤销访问？
+
+客户端读入 URL 片段中的令牌并提交登录。服务返回 HttpOnly、SameSite=Strict 的随机 Cookie。API 也接受使用启动令牌的 Bearer 请求，便于本机脚本测试。
+
+源码见 [`server/main.ts#L57–65`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L57-L65) · `function verify(`
+
+源码见 [`server/devices.ts#L27–38`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/devices.ts#L27-L38) · `login(req:`
+
+在左下角的更多菜单打开已连接设备。撤销某条记录会使它的 Cookie 失效，并通知已登记的连接释放资源。服务重启会清空内存中的设备表。只要某人仍持有有效的启动令牌，仍然可以重新登录。
+
+源码见 [`server/devices.ts#L55–61`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/devices.ts#L55-L61) · `revoke(id: string)`
+
+| 场景 | 预期结果 |
+| --- | --- |
+| 未登录访问 /healthz | 得到进程健康响应 |
+| 未登录访问 /api/state | HTTP 401 |
+| 携带合法 Cookie 跨来源请求 | 来源主机与服务主机不一致时拒绝 |
+| 非本机监听 | 需要显式 PI_TOKEN，至少 16 个字符 |
+
+> **注意**　这是单用户工作台。设备共享一个用户的数据。不要把设备管理当作多租户隔离。服务应只在可信的网络边界内运行。
+
+[回到目录](#从这里开始)
+
+<a id="browser"></a>
+
+## 4. 发送之后，浏览器为什么还要订阅事件？
+
+点击发送时，浏览器把普通文本和引用内容按顺序拼接。图片单独放入 images。初次发送会先创建会话，随后附带会话 ID 和 requestId 提交提示。空白消息在运行期间用于停止。
+
+源码见 [`web/app.ts#L2242–2255`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L2242-L2255) · `async function send(`
+
+| 起点 | 终点 | 条件与变化 | 源码 |
+| --- | --- | --- | --- |
+| 输入框 | 会话接口 | 首条消息发出前取得新的会话 ID。 | [`web/app.ts#L2275–2282`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L2275-L2282) · `const session = await api("new"` |
+| 提示接口 | Engine.run | 空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。 | [`server/main.ts#L298–304`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L298-L304) · `if (engine.active.has(id))` |
+| Pi 回调 | 事件流 | 把思考和正文增量区分为两个键。 | [`server/engine.ts#L1017–1025`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1017-L1025) · `e.type === "message_update"` |
+| 事件流 | 消息列表 | 只处理当前会话的消息，结束后重新请求历史。 | [`web/app.ts#L1221–1237`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L1221-L1237) · `if (ev === "message")` |
+
+### 中途插入和追加消息
+
+执行中按普通发送会调用 followUp。Ctrl 加 Enter 使用 steer，在 Pi 可插入的时机提供引导。正在启动、工作流运行中或追加图片时会拒绝不兼容的请求。相同 requestId 可阻止当前会话最后一次主请求的重复提交，不构成全局幂等队列。
+
+源码见 [`server/engine.ts#L916–931`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L916-L931) · `const running = this.active.get(id)`
+
+### 断线后如何补齐
+
+浏览器重连时拉取全局快照，再请求当前会话历史。数据库只记录已结束的消息，进行中的文本和思考来自活跃对象。连接中断前已经显示的片段可能尚未落盘。
+
+源码见 [`web/app.ts#L1240–1245`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L1240-L1245) · `source.onopen =`
+
+### 怎样修改工作台快捷键？
+
+在左下角进入快捷键页，点修改并按组合键。系统会拒绝与现有操作冲突的键位。可以清除单个绑定，也可以恢复默认。终端激活、中文输入法正在组合或模态框打开时，普通快捷键不会抢走输入。
+
+源码见 [`web/keyboard.ts#L50–66`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/keyboard.ts#L50-L66) · `function saveBinding`
+
+宽屏下可拖动侧栏分隔线，聚焦分隔线后按左右方向键逐步调整。双击分隔线恢复默认宽度。尺寸、快捷键和固定入口仅保存在当前浏览器，切换设备不会自动同步。
+
+源码见 [`web/keyboard.ts#L67–82`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/keyboard.ts#L67-L82) · `function setupResize`
+
+[回到目录](#从这里开始)
+
+<a id="engine"></a>
+
+## 5. Pi 怎样把模型的 read 请求变成文本？
+
+模型只产生工具名和参数。Pi 按传入的工具定义执行，得到结果后继续请求模型。本例中的最终编号必须与临时文件的实际内容相符。
+
+| 起点 | 终点 | 条件与变化 | 源码 |
+| --- | --- | --- | --- |
+| Engine.run | Engine.tools | 根据会话、模型和权限建立本轮工具表。 | [`server/engine.ts#L995–1001`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L995-L1001) · `const tools = await this.tools` |
+| createAgent | Pi Agent | 设置顺序工具执行，streamSimple 负责请求 OpenAI 兼容接口。 | [`server/models.ts#L109–118`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/models.ts#L109-L118) · `return new Agent(` |
+| 模型请求 | 工作区读取 | read 接受相对路径，按行号和行数截取文本。 | [`server/engine.ts#L390–401`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L390-L401) · `Read a UTF-8 workspace` |
+| message_end | SQLite | 保存已结束消息，另发消息事件给客户端。 | [`server/engine.ts#L1041–1045`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1041-L1045) · `this.db.append(id, record)` |
+
+### 接入本地或远程端点
+
+首次创建模型目录时按 PI_MODELS 分割 ID，默认端点来自 PI_BASE_URL。设置 DEEPSEEK_API_KEY 时也读取 Pi 的 DeepSeek 目录。已有模型时不会重新灌入默认值。设置页面支持显式新增、修改和测试连接。
+
+源码见 [`server/models.ts#L12–30`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/models.ts#L12-L30) · `function seedModels`
+
+服务端按模型配置来源选取密钥。修改端点时旧密钥只在地址保持一致时沿用。状态快照去掉模型 key 字段。手工输入的密钥以明文存在 SQLite 中，数据库备份也要保护。
+
+源码见 [`server/models.ts#L67–71`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/models.ts#L67-L71) · `old?.endpoint`
+
+源码见 [`server/main.ts#L96–99`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L96-L99) · `models: db.all("models")`
+
+### 为什么工具会中途停下
+
+finishTurn 计步。默认上限为 24 步，到达上限且仍有工具结果时记录错误。用户停止会调用 abort。若服务被强制终止，下次启动把原来仍在运行的会话标成 interrupted。
+
+源码见 [`server/engine.ts#L1002–1010`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1002-L1010) · `finishTurn:`
+
+源码见 [`server/engine.ts#L127–134`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L127-L134) · `status: "interrupted"`
+
+[回到目录](#从这里开始)
+
+<a id="profiles"></a>
+
+## 6. 切换模式究竟改变了什么？
+
+预设决定可用工具集合，角色提供额外系统文本，计划模式和权限进一步限制工具。左下角设置中的默认预设用于后续新会话，当前会话在输入区选择。
+
+源码见 [`shared/catalog.ts#L1–9`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/shared/catalog.ts#L1-L9) · `export const profiles`
+
+| 模式 | 提供的能力 | 与上游的差异 |
+| --- | --- | --- |
+| 标准 | 工作区、命令、子代理、任务与本地扩展 | 使用 Pi 工具协议 |
+| 对话 | 可用的网页工具和显式附件 | 不隐式读取 AGENTS.md |
+| 精简 | 文件读写、视觉读取与平台命令 | 模型命令为独立进程 |
+| 批量工具 | 额外的 batch_read | 按序完成不超过十个只读操作，不运行 PTC 程序 |
+| 扩展开发 | 额外的 create_extension | 只能创建经审批的停用文本扩展 |
+
+源码见 [`server/engine.ts#L731–740`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L731-L740) · `s.profile === "chat"`
+
+源码见 [`server/engine.ts#L821–834`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L821-L834) · `"batch_read"`
+
+### 从只读计划进入执行
+
+用 /plan on 进入计划模式。回答结束后预览、保存计划或确认开始执行。确认时恢复标准执行状态并继续当前上下文。之前使用完全权限的会话会降为修改前询问。子会话始终屏蔽写文件与命令。
+
+源码见 [`web/app.ts#L2660–2676`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L2660-L2676) · `act === "executePlan"`
+
+源码见 [`server/engine.ts#L368–377`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L368-L377) · `const readOnly =`
+
+> **注意**　权限规则作用于模型的工具列表。手工编辑文件、启动程序或在终端输入仍然具有本机服务账户的权限。
+
+[回到目录](#从这里开始)
+
+<a id="files"></a>
+
+## 7. 文件何时真正被改动？
+
+在工作区创建一个只有一行的 note.txt，选择修改前询问，让模型把这一行改成新的编号。审批卡片里的差异来自提议写入的内容。拒绝后原文件应维持不变。
+
+| 起点 | 终点 | 条件与变化 | 源码 |
+| --- | --- | --- | --- |
+| 工具参数 | secure | 按工作区逐段检查绝对路径、父目录、敏感名称和链接。 | [`server/store.ts#L126–147`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/store.ts#L126-L147) · `export function secure` |
+| 旧版本 | 差异 | 读取写入前的完整文本，用统一差异格式显示改动。 | [`server/store.ts#L227–242`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/store.ts#L227-L242) · `export function change` |
+| 待确认变更 | 审批 | ask 权限等待确认，取消时不得进入文件写入。 | [`server/engine.ts#L369–378`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L369-L378) · `const save = async` |
+| 确认 | 替换 | 再次比较磁盘文本，再通过同目录临时文件写入。 | [`server/store.ts#L245–264`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/store.ts#L245-L264) · `export function applyChange` |
+
+### 如何验证冲突保护
+
+在等待审批期间用另一个编辑器改变同一文件，再同意模型写入。文件内容不同会阻止应用旧变更。撤销会交换 before 与 after 做相同检查。撤销模型创建的新文件时，原始 before 为空，符合条件的文件会被删除。
+
+源码见 [`server/main.ts#L312–323`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L312-L323) · `case "undo":`
+
+> **注意**　这里是文本比较和临时文件替换。没有跨进程文件锁，也没有把文件系统和数据库放进同一事务。Shell、MCP 与手工修改不会自动成为可撤销的模型写入。
+
+### 如何处理输入附件与交付
+
+@ 可以引用工作区文件或同工作区其他会话。Office 格式解包后在浏览器提取段落和单元格，作为文本提供给模型。图片要求选择支持视觉的模型。present 工具确认路径可读后，客户端按文件路径展示预览与下载入口。
+
+源码见 [`web/preview.ts#L20–33`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/preview.ts#L20-L33) · `export function office`
+
+源码见 [`web/app.ts#L2155–2168`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L2155-L2168) · `async function reference`
+
+源码见 [`server/engine.ts#L381–388`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L381-L388) · `Show a workspace deliverable`
+
+PDF 使用浏览器预览。Office 预览不保留原始分页、图表、宏或全部样式。导入与预览都应使用可信文件。
+
+### 为什么会出现另一个编辑器修改的文件？
+
+当工作区根目录有 .git 时，普通可写主会话在执行前后采样 Git 状态，按路径、状态、大小和修改时间比较。在同一个时间窗口内产生的其他进程修改也会显示。每次运行只保留最近的状态差异，审批过的工具写入仍单独留存。
+
+源码见 [`server/worktree.ts#L14–31`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/worktree.ts#L14-L31) · `export async function snapshot`
+
+源码见 [`server/worktree.ts#L65–82`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/worktree.ts#L65-L82) · `export function compare`
+
+Git 采样只保留元数据。超出 2000 条、超时或 Git 不可用时会跳过。子目录工作区、Git 忽略的文件、修改又还原的文件或保留相同时间与大小的修改可能无法检测。它不能替代完整文件备份。
+
+[回到目录](#从这里开始)
+
+<a id="history"></a>
+
+## 8. 搜索、回退和压缩分别保留了什么？
+
+SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，messages 按会话和递增序号保存消息。工作区在磁盘上，历史、模型列表和任务在数据目录的 pi.sqlite。
+
+源码见 [`server/store.ts#L57–63`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/store.ts#L57-L63) · `this.db = new DatabaseSync`
+
+| 操作 | 保留内容 | 影响范围 |
+| --- | --- | --- |
+| 分支 | 复制指定范围内的历史 | 独立会话，不复制磁盘快照 |
+| 回退 | 保留所选用户消息前的记录 | 清除后续评价、旧压缩边界和错误 |
+| 压缩 | 原始消息与前文摘要同时存在 | 下次请求只拼接摘要和边界之后的消息 |
+| 归档 | 完整会话 | 通过侧栏筛选重新查看 |
+| 导出 | Markdown 或会话 JSON | 下载前检查文件中的敏感内容 |
+
+源码见 [`server/main.ts#L258–273`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L258-L273) · `case "truncate":`
+
+源码见 [`server/engine.ts#L1082–1102`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1082-L1102) · `async compact(`
+
+压缩把已有摘要和新增消息整理为最长 36000 字符的输入。生成期间若消息条数发生变化或会话又在运行，摘要不会写入。压缩存在信息损失，完整记录仍可用于回溯。
+
+### DeepSeek 聊天导入
+
+导入对话框读取 JSON，或从 ZIP 的 chat_sessions 路径选取 JSON。后端从 current_message_id 沿 parent_id 反向遍历，保留问答内容后恢复时间顺序。其他分支、历史工具执行与原始授权不会导入。
+
+源码见 [`server/import.ts#L15–31`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/import.ts#L15-L31) · `export function conversation`
+
+源码见 [`web/preview.ts#L71–83`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/preview.ts#L71-L83) · `async function readChatFiles`
+
+### 如何重查耗时
+
+轨迹按用户消息划分轮次。服务端用单调计时器记录模型消息与工具执行起点，在消息结束时保存 durationMs。界面支持关键词检索、折叠和等宽切换。色条是各事件相对长度，不能当成整轮墙钟时间。
+
+源码见 [`server/engine.ts#L1011–1020`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1011-L1020) · `const starts = new Map`
+
+源码见 [`web/app.ts#L938–952`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L938-L952) · `function trajectory`
+
+[回到目录](#从这里开始)
+
+<a id="team"></a>
+
+## 9. 主会话如何把任务交给另一个模型？
+
+从对话顶部进入子会话与工作流。单次委派会创建新的只读子会话，可选择复制安全的历史。模型发起的委派默认使用子会话模型设置，未指定时回落到主会话模型。
+
+源码见 [`server/engine.ts#L262–280`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L262-L280) · `  childSession(`
+
+### 顺序工作流
+
+可以先让第一个子会话整理需求，再让第二个子会话给出测试项。每个步骤启动新子会话，后续步骤得到前面输出的末尾片段。最多六步，有一步未完成便停止。显式启动的工作流会保存各步结果。
+
+源码见 [`server/engine.ts#L339–363`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L339-L363) · `async workflow(`
+
+### 任务板与目标
+
+任务板保存在根会话。任务可分配给根会话或它的子会话，每项任务可依赖一项前置任务。单独更改任务状态不会隐式启动模型。下面的结果来自依赖规则。
+
+| 操作 | 判定 |
+| --- | --- |
+| 安排 B 依赖 A，A 未完成，启动 B | 拒绝，前置任务仍在进行 |
+| 让 A 依赖已经依赖 A 的 B | 拒绝循环依赖 |
+| 先完成 A，再启动 B | 允许 |
+| B 仍在执行时将 A 重置为未完成 | 要求先重置下游任务 |
+
+源码见 [`server/team.ts#L26–40`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/team.ts#L26-L40) · `let cursor = dependency`
+
+会话目标可自动推进一至五轮。每轮结束都重新检查目标、暂停标记、取消状态、模式、父子关系和步数。暂停目标可阻止下一轮，正在执行的请求需要用停止按钮中断。
+
+源码见 [`server/engine.ts#L1049–1064`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L1049-L1064) · `for (let round = 1`
+
+[回到目录](#从这里开始)
+
+<a id="terminal"></a>
+
+## 10. 关闭侧栏以后终端去了哪里？
+
+终端进程属于服务端，侧栏是它的查看器。用 PowerShell 或 Bash 输入 echo PI_TERM_OK，收起侧栏，再切回终端。看到之前的输出后，还可以在同一台设备的另一标签页接管输入。
+
+源码见 [`server/process.ts#L42–59`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L42-L59) · `export class Terminals`
+
+源码见 [`web/app.ts#L1828–1845`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L1828-L1845) · `async function terminal(`
+
+### 终端和后台任务的差别
+
+| 行为 | 交互终端 | 后台命令 |
+| --- | --- | --- |
+| 通道 | WebSocket 传入按键、列数和行数 | HTTP 启动或模型工具调用 |
+| 输出 | 每个终端保留最后 131072 个字符 | 默认保留最后 64000 个字符 |
+| 断开 | 无标签页连接后最多再保留 15 分钟 | 可独立运行到结束、超时或手工停止 |
+| 权限 | 设备和工作区相同才可连接 | 模型命令按会话权限审批 |
+
+全局最多保留 16 个终端。多个页面可以同时看输出，同一时间只有一个页面能输入。结束终端、撤销对应 Cookie 或服务退出都不能保证再恢复这个进程。
+
+源码见 [`server/process.ts#L112–118`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L112-L118) · `row.buffer =`
+
+源码见 [`server/process.ts#L164–173`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L164-L173) · `if (msg.take)`
+
+后台命令在 Windows 使用 PowerShell，在 Linux 使用 Bash。命令的输出按尾部截断。默认超时为 600 秒，设置可修改。交互终端不共用这个命令计时器。
+
+源码见 [`server/process.ts#L246–255`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L246-L255) · `start(cwd: string`
+
+源码见 [`server/process.ts#L282–289`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L282-L289) · `slice(-this.outputLimit)`
+
+> **注意**　将项目放到工作区内并不能约束任意命令。操作权只应交给可信用户。
+
+### 后台输出什么时候更新？
+
+命令启动、输出或结束时，Jobs 合并同一工作区 120 毫秒内的变更并发出 jobs 事件。正在查看该工作区任务页的浏览器会拉取最新记录。客户端只接受最后一次请求结果，避免旧响应覆盖新输出。
+
+源码见 [`server/process.ts#L212–221`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L212-L221) · `private changed(`
+
+源码见 [`web/app.ts#L1934–1948`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/web/app.ts#L1934-L1948) · `async function renderJobs`
+
+[回到目录](#从这里开始)
+
+<a id="automation"></a>
+
+## 11. 自动化任务怎样避免重复启动？
+
+自动化页面可配置单次时刻、间隔分钟或 Cron 和时区。创建前会计算下一次触发时间，Cron 交给 cron-parser 解析。主服务每两秒检查一次任务。
+
+源码见 [`server/engine.ts#L80–94`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L80-L94) · `function nextTime`
+
+源码见 [`server/main.ts#L622–626`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L622-L626) · `engine.tick()`
+
+### 手动与定时运行
+
+调度器跳过未开启或未到期的任务。运行前设置 running，周期任务向前计算下次时间，单次任务进入 ended。手动运行可绕过是否到期的检查，同一任务仍禁止并发。
+
+源码见 [`server/engine.ts#L205–221`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L205-L221) · `async runTask`
+
+### 检查最近一次的会话
+
+每次执行创建一个独立会话，使用修改前询问权限。检查任务页关联的会话可以看到待审批请求。审批等待超过五分钟会走拒绝分支。服务重启会重置残留的运行标记并记录中断。
+
+源码见 [`server/engine.ts#L222–232`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L222-L232) · `taskId: id`
+
+源码见 [`server/engine.ts#L247–256`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L247-L256) · `setTimeout(cancel, 300000)`
+
+> **提示**　可创建一条很久以后才触发的任务并按立即运行，再检查原来的下一次时间。单机调度没有分布式锁，部署时同一数据目录只运行一个实例。
+
+[回到目录](#从这里开始)
+
+<a id="extensions"></a>
+
+## 12. 哪些扩展会运行本机程序？
+
+文本插件和 MCP 服务的执行方式不同。插件页的发现目录来自仓库内的清单，安装后保存到本地数据库。固定到侧栏的选择保存在当前浏览器。
+
+| 类别 | 触发方式 | 行为 |
+| --- | --- | --- |
+| 全局指令 | 启用后发送新请求 | 加入系统提示 |
+| 技能 | 输入 / 或由模型读取 | 传入技能文本，可加载工作区 .agents/skills 下的 SKILL.md |
+| 角色 | 通过模式菜单或固定入口选择 | 修改会话角色提示 |
+| MCP | 探测或允许该工具的会话启动 | 启动指定进程并读取可用工具 |
+
+源码见 [`shared/catalog.ts#L12–26`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/shared/catalog.ts#L12-L26) · `const catalog`
+
+源码见 [`server/engine.ts#L460–469`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L460-L469) · `Read a workspace skill`
+
+### MCP 握手与执行
+
+服务端通过标准输入输出传递 JSON-RPC。先 initialize，再发送初始化完成通知并请求 tools/list。根据工具规格生成 Pi 工具。调用模型请求的 MCP 工具时发送 tools/call。配置中不要直接写入可共享的密钥。
+
+源码见 [`server/process.ts#L374–386`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/process.ts#L374-L386) · `await call("initialize"`
+
+源码见 [`server/engine.ts#L868–886`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L868-L886) · `const name = "mcp__`
+
+### 网页搜索与查看
+
+设置中支持 SearXNG 请求地址、结果数量、搜索次数和独立开关。查询前显示主机及关键词。网页正文工具要求确认 URL，禁止自动跳转且限制读取量。浏览器面板为单独的 HTTPS 沙盒 iframe，目标站点可拒绝嵌入。
+
+源码见 [`server/engine.ts#L699–718`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L699-L718) · `const endpoint = settings.searchUrl`
+
+> **注意**　仅在本机配置可信 MCP 程序。探测本身已经会启动进程。自动化验证使用测试用 stdio 服务，未代表全部第三方协议或外网搜索服务。
+
+[回到目录](#从这里开始)
+
+<a id="checks"></a>
+
+## 13. 怎样区分模型、工具和界面故障？
+
+先运行确定性的本地测试，再让真模型读取随机编号，最后用真实浏览器重做一次。三组验证各自记录证据。
+
+**PowerShell · 逐级核验**
+
+```powershell
+npm run build
+npm test
+$env:TEST_MODEL = "qwen2.5:7b"
+npm run real
+$env:TEST_MODEL = "qwen3:8b"
+npm run real
+npm run smoke
+npm run verify-write
+```
+
+> **实测**　在 Windows、Node.js 24.22、Edge 和本机 Ollama 上，17 项自动化测试通过。模型接口复测中，Qwen2.5 7B 返回 PI-997b286e，Qwen3 8B 返回 PI-671bab87。另一次 Edge 测试用新文件得到 PI-9266c3a5 并验证刷新。
+
+### 模型调用了 read，为什么回答为空？
+
+曾有一次 Qwen2.5 请求得到空的工具文本。该次未记录参数，不能归因到某一个模型参数。检查代码时发现显式 limit=0 会让原有切片始终为空，已单独修复和回归。现在零值使用默认行数，起点超出文件行数时会提示重试。真模型检查打印 read 参数，仍要求返回文件内真实编号。
+
+源码见 [`server/engine.ts#L390–409`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L390-L409) · `Read a UTF-8 workspace`
+
+源码见 [`test/app.test.ts#L88–99`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/app.test.ts#L88-L99) · `a model supplying explicit zero`
+
+| 症状 | 先查什么 | 验证方法 |
+| --- | --- | --- |
+| 没有工具调用 | 预设、模型能力、提示 | 检查轨迹中是否存在工具名和参数 |
+| 有工具、无文本 | 文件路径、读取行号和审批 | 展开工具输入和输出，直接对照文件 |
+| 等待很久 | 模型冷启动或待确认请求 | 查看待确认标记以及服务端日志 |
+| 刷新后内容不见 | 消息是否结束、数据目录是否变化 | 对比 /api/history 和 SQLite 目录 |
+| 终端只读 | 其他标签页持有控制权 | 点击接管输入，再用原标签页复查 |
+
+### 浏览器和进程级回归
+
+浏览器脚本使用新的临时工作区，安装目录插件、创建自动化、预览 DOCX、验证交互终端回显与重新接管，再核验文件回复、右键菜单、轨迹、反馈和团队板。390 像素宽度的断言检查横向溢出，没有覆盖所有移动设备。
+
+源码见 [`test/browser.ts#L135–142`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/browser.ts#L135-L142) · `const second = await`
+
+源码见 [`test/browser.ts#L216–226`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/browser.ts#L216-L226) · `width: 390`
+
+进程重启测试在相同数据目录重新启动 Node 服务。MCP 使用本机受控 stdio 测试程序。自动化中的 HTTP 模型夹具可以稳定覆盖拒绝、允许、冲突和取消，真实模型通过独立命令验证。
+
+源码见 [`test/app.test.ts#L370–381`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/app.test.ts#L370-L381) · `restart keeps session history`
+
+源码见 [`test/app.test.ts#L387–397`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/app.test.ts#L387-L397) · `MCP stdio discovery`
+
+### 审批和撤销能否真正改变磁盘？
+
+> **实测**　Edge 使用本机 Qwen3 8B 在临时工作区创建 result.txt。测试在审批前确认文件不存在，比较模型提出的完整差异，通过审批后读到 PI-50c6c58e。再从变更侧栏撤销，文件消失。
+
+写入测试选用精简模式和修改前询问。仅在审批类型、文件路径和随机内容符合本次预期时点击对应审批按钮。模型换行、解释性内容或改用其他工具都会导致验证失败。
+
+源码见 [`test/real-write.ts#L44–61`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/test/real-write.ts#L44-L61) · `assert.equal(req.kind`
+
+[回到目录](#从这里开始)
+
+<a id="deploy"></a>
+
+## 14. Docker 模板会保存哪些数据？
+
+容器模板采用两阶段构建。构建阶段锁定依赖并编译前端，运行阶段在 Node 24 镜像中使用非 root 用户和 tini。容器只将 8787 发布在宿主机回环地址，工作区和数据目录各有一个命名卷。
+
+源码见 [`Dockerfile#L1–20`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/Dockerfile#L1-L20) · `FROM node:`
+
+源码见 [`compose.yaml#L6–24`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/compose.yaml#L6-L24) · `ports:`
+
+**PowerShell · 在有 Docker 的机器运行**
+
+```powershell
+$env:PI_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+docker compose up -d --build --wait
+docker compose ps
+curl.exe -fsS http://127.0.0.1:8787/healthz
+docker compose restart
+docker compose up -d --wait
+docker compose down
+```
+
+打开本机服务，输入环境中的令牌。在重启之前创建 demo.txt 和会话，重启之后再次登录检查两者。停止时保留命名卷。服务重新启动后需要重新登录，浏览器 Cookie 无法恢复旧进程的设备表。
+
+容器默认从 host.docker.internal 访问宿主机模型。若本机模型只允许回环连接，需选择容器能访问的受信端点。容器内 localhost 指向容器自身。已有数据库会保留之前的模型地址。
+
+> **注意**　交付环境没有 Docker 引擎。上面是部署和验收步骤，未执行镜像构建或容器重启。ci/verify.yml 保留为手动模板，未启用 GitHub Actions，也没有扩大 GitHub 授权。
+
+源码见 [`ci/verify.yml#L22–34`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/ci/verify.yml#L22-L34) · `docker compose up`
+
+[回到目录](#从这里开始)
+
+<a id="replica"></a>
+
+## 15. 如何独立实现并验收同类工作台？
+
+先固定可复现的输入，再实现一条完整路径。建议按下表替换组件。每一步都可以用同一个 note.txt 核验。
+
+| 顺序 | 组件契约 | 最小验收 |
+| --- | --- | --- |
+| 1 | 会话和消息按稳定 ID 存储 | 重启可读到同一条消息 |
+| 2 | 服务接收空间、模型和文本，返回会话 ID | 拒绝不存在的工作区和模型 |
+| 3 | Pi 获得模型、历史和经过授权的工具 | read 返回未写在提示里的编号 |
+| 4 | SSE 发增量，完整消息独立落盘 | 断线后刷新不丢已完成的工具结果 |
+| 5 | 写入前比较旧内容并请求审批 | 拒绝不落盘，外部编辑后不能覆盖 |
+| 6 | 接入终端、任务和插件 | 两个标签页不能同时向同一终端写入 |
+
+源码见 [`server/main.ts#L105–117`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/main.ts#L105-L117) · `async function api(`
+
+源码见 [`server/engine.ts#L912–927`](https://github.com/baozibz/pi-dsh-web/blob/04fcff43875183f6b9e998a8ec7584bdcd2cacd6/server/engine.ts#L912-L927) · `async run(id:`
+
+### 上游行为与本项目的对应关系
+
+上游 Web 装配中的 145 个配置 ID 包含 121 个插入行，也有配置覆盖和禁用项。仓库中的 FEATURES.md 为每一项提供上游行号、适配说明和本地代码入口。配置表无法替代端到端验收，不能把行数换算成功能覆盖率。
+
+这里以独立 HTTP 服务替代 Cordis 宿主，以 Pi 原生工具替代 DSH 工具注册，以 DOM 和 TypeScript 管理页面。上游通用 PTC 运行时、动态 Cordis 扩展、官方登录、云端同步、远程设备桥接、系统级沙箱和原生 Office 组件仍存在差异。
+
+[官方 Web 配置](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml) · [上游五套预设](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/presets) · [本仓库逐项对照](https://github.com/baozibz/pi-dsh-web/blob/main/FEATURES.md) · [回到验证](#checks)
+
+### 维护这份导读
+
+源码引用绑定到指定提交。后续迭代先更新根目录的 guide.json，核对 source 和 trace 的路径、行号与短词，再用 repo-guide 的 build.py 执行检查和构建。离线网页与 ZIP 不嵌入私有源码。外部源码链接需要网络和相应的仓库访问权限。
+
+[回到目录](#从这里开始)

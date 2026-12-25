@@ -10,7 +10,7 @@ export interface Workspace {
 export interface ModelConfig {
   id: string;
   endpoint: string;
-  source?: "env" | "deepseek" | "local";
+  source?: "env" | "deepseek" | "local" | "codex";
   key?: string;
   context: number;
   vision?: boolean;

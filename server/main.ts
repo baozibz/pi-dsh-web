@@ -24,7 +24,9 @@ import {
 import { Engine, nextTime } from "./engine.ts";
 import { conversation } from "./import.ts";
 import { writeItem } from "./team.ts";
+import { configureCodex } from "./codex.ts";
 import { seedModels, validateModel, complete } from "./models.ts";
+import { serveDocs } from "./docs.ts";
 import { Terminals, git } from "./process.ts";
 
 const base = fileURLToPath(new URL("../", import.meta.url));
@@ -33,6 +35,7 @@ const db = new Store(
   resolve(process.env.PI_WORKSPACE || ".workspace"),
 );
 seedModels(db);
+configureCodex(db);
 const clients = new Set<ServerResponse>();
 function emit(event: string, data: unknown) {
   const line = "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
@@ -93,7 +96,17 @@ function snapshot(): State {
       .sort(
         (a, b) => Number(!!b.pin) - Number(!!a.pin) || b.updated - a.updated,
       ),
-    models: db.all("models").map(({ key, ...m }) => ({ ...m, secured: !!key })),
+    models: db
+      .all("models")
+      .sort(
+        (a, b) =>
+          Number(b.id === process.env.PI_CODEX_MODEL) -
+          Number(a.id === process.env.PI_CODEX_MODEL),
+      )
+      .map(({ key, ...m }) => ({
+        ...m,
+        secured: !!key || m.source === "codex",
+      })),
     plugins: db.all("plugins"),
     tasks: db.all("tasks"),
     settings: db.get("settings", "global", true) || {},
@@ -448,6 +461,10 @@ async function api(op: string, a: Record<string, any>) {
     }
     case "unmodel": {
       check(
+        id !== process.env.PI_CODEX_MODEL,
+        "请先在服务端关闭当前 Codex 模型",
+      );
+      check(
         db.all("models").length > 1 &&
           ![...db.all("sessions"), ...db.all("tasks")].some(
             (t) => t.model === id,
@@ -557,6 +574,8 @@ const server = createServer(async (req, res) => {
   try {
     const path = new URL(req.url, "http://localhost").pathname;
     if (path === "/healthz") return res.end('{"ok":true}');
+    if (path === "/docs" || path.startsWith("/docs/"))
+      return serveDocs(path, base, res, verify(req));
     if (!path.startsWith("/api/")) return staticFile(path, res);
     if (path !== "/api/login" && !verify(req)) {
       res.statusCode = 401;

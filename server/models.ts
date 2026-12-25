@@ -4,6 +4,8 @@ import type { ModelConfig, Thinking } from "../shared/types.ts";
 import type { Store } from "./store.ts";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
+import { streamSimple as codexStream } from "@earendil-works/pi-ai/api/openai-codex-responses";
+import { codexModel, codexLogin } from "./codex.ts";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { check, required, textOf } from "./store.ts";
 
@@ -34,6 +36,10 @@ export function validateModel(
   input: ModelConfig,
   old?: ModelConfig,
 ): ModelConfig {
+  check(
+    old?.source !== "codex",
+    "Codex 使用本机登录，不能在网页中更改地址或密钥",
+  );
   const id = required(input.id, 180),
     url = new URL(input.endpoint);
   check(
@@ -78,6 +84,23 @@ export function createAgent(
     finishTurn?: AgentOptions["finishTurn"];
   },
 ) {
+  if (config.source === "codex") {
+    const model = codexModel(config);
+    return new Agent({
+      streamFn: (_, context, params) =>
+        codexStream(model, context, { ...params, transport: "sse" }),
+      getApiKey: codexLogin,
+      toolExecution: "sequential",
+      initialState: {
+        model,
+        systemPrompt: options.system,
+        thinkingLevel: options.thinking || "off",
+        messages: options.history || [],
+        tools: options.tools || [],
+      },
+      finishTurn: options.finishTurn,
+    });
+  }
   const meta =
     config.endpoint === "https://api.deepseek.com" &&
     deepseek.find((m) => m.id === config.id);

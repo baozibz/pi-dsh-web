@@ -8,16 +8,21 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
+    "docs:markdown": "node scripts/guide-markdown.ts",
+    "docs:check": "node scripts/guide-markdown.ts --check",
     "build": "npm run check && esbuild web/app.ts --bundle --format=esm --target=es2022 --minify --legal-comments=inline --outfile=web/app.js",
     "prestart": "npm run build",
-    "start": "node --env-file-if-exists=.env server/main.ts",
+    "start": "node --use-env-proxy --env-file-if-exists=.env server/main.ts",
+    "verify-codex": "node --use-env-proxy --env-file-if-exists=.env test/real.ts --codex",
+    "verify-docs": "node test/docs.ts",
     "test": "node --test test/*.test.ts",
     "presmoke": "npm run build",
     "smoke": "node test/browser.ts",
     "real": "node test/real.ts",
     "preverify-write": "npm run build",
     "verify-write": "node test/real-write.ts",
-    "format": "prettier --write server shared web/app.ts web/preview.ts web/keyboard.ts web/index.html web/styles.css test"
+    "format": "prettier --write server shared scripts web/app.ts web/preview.ts web/keyboard.ts web/index.html web/styles.css test",
+    "preverify-docs": "npm run docs:check && npm run build"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",

@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { textOf } from "../server/store.ts";
 
+const useCodex = process.argv.includes("--codex");
+if (useCodex)
+  assert.ok(process.env.PI_CODEX_MODEL, "请在 .env 中配置 PI_CODEX_MODEL");
 const server = await launch({
+  PI_CODEX_MODEL: useCodex ? process.env.PI_CODEX_MODEL : "",
   PI_MODELS: process.env.TEST_MODEL || "qwen2.5:7b",
 });
 const { api, wait, root } = server;
@@ -30,6 +34,8 @@ try {
           console.log("read arguments", c.arguments);
   }
   assert.equal(h.session.status, "done");
+  if (useCodex)
+    assert.equal(h.messages.at(-1).model, process.env.PI_CODEX_MODEL);
   assert.ok(
     h.messages.some(
       (m: { role: string; toolName: string; content: string }) =>

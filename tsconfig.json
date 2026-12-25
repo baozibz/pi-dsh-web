@@ -25,6 +25,7 @@
     "server/**/*.ts",
     "web/**/*.ts",
     "shared/**/*.ts",
+    "scripts/**/*.ts",
     "test/**/*.ts"
   ]
 }

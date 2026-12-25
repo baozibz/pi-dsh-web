@@ -11,7 +11,7 @@ export async function launch(options = {}) {
     token = randomUUID();
   mkdirSync(root);
   writeFileSync(join(root, "note.txt"), "PI-" + randomUUID().slice(0, 8));
-  const child = spawn(process.execPath, ["server/main.ts"], {
+  const child = spawn(process.execPath, ["--use-env-proxy", "server/main.ts"], {
     windowsHide: true,
     env: {
       ...process.env,
@@ -20,6 +20,7 @@ export async function launch(options = {}) {
       PI_HOST: "127.0.0.1",
       PI_TOKEN: token,
       PI_API_KEY: "test",
+      PI_CODEX_MODEL: "",
       PI_MODELS: "qwen2.5:7b",
       PI_BASE_URL: "http://127.0.0.1:11434/v1",
       PORT: "0",

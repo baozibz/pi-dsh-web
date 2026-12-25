@@ -147,7 +147,10 @@ export class Engine {
   }
   create(args: Partial<Session> & { space: string }) {
     this.db.folder(args.space);
-    const model = args.model || this.db.all("models")[0].id;
+    const model =
+      args.model ||
+      process.env.PI_CODEX_MODEL?.trim() ||
+      this.db.all("models")[0].id;
     this.db.get("models", model);
     const s: Session = {
       id: uuid(),
