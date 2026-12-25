@@ -6,6 +6,8 @@
 - **部分**明确指出行为范围或缺口。**替换**表示底层技术或品牌不同。**未提供**表示没有对应实现。
 - ¹ **关闭**表示在 Web 主补丁中禁用。部分能力由后续预设重新启用。**覆盖**为对原配置的重写。装配行包含服务、开发环境和界面组件，无法据此推算功能完成率。此清单没有逐条覆盖上游基础配置、平台原生模块、云后端或第三方扩展。
 
+[核心功能核查](CORE-AUDIT.md)另列运行时行为和证据，涵盖后台命令、日历调度、异步委派及仍缺少的工具。
+
 ## 预设及工具
 
 | 上游预设 | 对应 Pi 预设 | 实现及差异 |
@@ -27,7 +29,7 @@
 | [`typert-loader`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L32) | 覆盖 | 未提供 | 没有 Typert、动态脚本域、热重载和开发者注入。  |
 | [`desktop-product-telemetry`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L41) | 装配 | 未提供 | 不采集产品遥测和使用分析。  |
 | [`product-analytics`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L53) | 装配 | 未提供 | 不采集产品遥测和使用分析。  |
-| [`subagent-model-selection-settings`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L63) | 装配 | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
+| [`subagent-model-selection-settings`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L63) | 装配 | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
 | [`message-feedback`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L66) | 装配 | 适配 | 单条回复评价和会话反馈保存在本机。 [实现](web/app.ts) |
 | [`session-log-download`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L72) | 装配 | 部分 | 下载 Pi 会话快照和事件，不包含 DSH 全量诊断日志。 [实现](web/app.ts) |
 | [`open-in-app`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L78) | 装配 | 未提供 | 不启动宿主机默认应用或调用系统目录选择窗口。  |
@@ -43,11 +45,11 @@
 | [`directory-picker`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L121) | 装配 | 适配 | 在添加工作区对话框里浏览服务端目录。 [实现](web/app.ts) |
 | [`plugin-inventory`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L125) | 装配 | 部分 | 维护本地目录与安装清单，支持文本扩展与 MCP，不连接官方市场。 [实现](shared/catalog.ts) |
 | [`session-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L129) | 装配 | 适配 | 新建、检索、分支、回退、压缩、运行和停止使用本地 HTTP 接口。 [实现](server/main.ts) |
-| [`tool-session-control`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L134) | 装配 | 部分 | 模型可委派和继续子会话，没有全部 DSH 生命周期工具。 [实现](server/engine.ts) |
-| [`job-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L140) | 装配 | 部分 | 启动命令、限时、推送输出更新、查看和终止。超长输出仅保留末尾，未完整落盘。 [实现](server/process.ts) |
+| [`tool-session-control`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L134) | 装配 | 部分 | 模型能继续直属子会话，缺少通用的 session_send_message。 [实现](server/engine.ts) |
+| [`job-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L140) | 装配 | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
 | [`terminal-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L144) | 装配 | 部分 | 真实 PTY，支持多终端、命名、重新连接和标签页接管。未实现 Agent 接管与原生沙箱。 [实现](server/process.ts) |
 | [`workspace-files`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L146) | 装配 | 适配 | 以服务指定根目录为边界，保存工作区并通过 HTTP 读写。 [实现](server/store.ts) |
-| [`schedule`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L153) | 装配 | 适配 | 一次、间隔和 Cron 任务进入独立会话，保存最近运行与状态。 [实现](server/engine.ts) |
+| [`schedule`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L153) | 装配 | 适配 | 单次、间隔、Cron 和常用 RRULE，支持三种投递目标、忙时等待和最近 50 条记录。 [时间计算](server/schedule.ts) · [投递](server/engine.ts) |
 | [`ui-settings-account`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L158) | 装配 | 未提供 | 未连接官方登录、通知、账号凭据与设备中继服务。  |
 | [`ui-account-notifications`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L161) | 装配 | 未提供 | 未连接官方登录、通知、账号凭据与设备中继服务。  |
 | [`settings-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L164) | 装配 | 适配 | 数据库保存全局设置，Web 端编辑主题、步骤和模型。 [实现](server/main.ts) |
@@ -125,11 +127,11 @@
 | [`ui-commands`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L493) | 装配 | 适配 | 输入 / 或 @ 触发指令、已启用技能和引用列表。命令集见 commands。 [实现](web/app.ts) |
 | [`ui-skill`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L496) | 装配 | 适配 | 输入 / 或 @ 触发指令、已启用技能和引用列表。命令集见 commands。 [实现](web/app.ts) |
 | [`ui-agent-team`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L499) | 装配 | 部分 | 任务板支持依赖、指派和状态，子会话只读，工作流顺序执行。 [实现](server/team.ts) |
-| [`ui-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L502) | 装配 | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
+| [`ui-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L502) | 装配 | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
 | [`ui-reference`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L505) | 装配 | 适配 | @ 引用同一工作区的会话、文件和图片。内容有长度限制。 [实现](web/app.ts) |
 | [`ui-secret-mask`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L510) | 装配 | 部分 | 可在显示部分常见凭据格式时遮盖，不改原始数据。 [实现](web/app.ts) |
-| [`ui-jobs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L515) | 装配 | 部分 | 启动命令、限时、推送输出更新、查看和终止。超长输出仅保留末尾，未完整落盘。 [实现](server/process.ts) |
-| [`ui-schedule`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L520) | 装配 | 适配 | 一次、间隔和 Cron 任务进入独立会话，保存最近运行与状态。 [实现](server/engine.ts) |
+| [`ui-jobs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L515) | 装配 | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
+| [`ui-schedule`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L520) | 装配 | 适配 | 单次、间隔、Cron 和常用 RRULE，支持三种投递目标、忙时等待和最近 50 条记录。 [时间计算](server/schedule.ts) · [投递](server/engine.ts) |
 | [`ui-session-panel`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L525) | 装配 | 部分 | 展示会话用量、用户消息大纲和活动。用量统计按会话当前模型归类。 [实现](web/app.ts) |
 | [`ui-goal`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L529) | 装配 | 适配 | 设定、暂停、恢复、清除目标，限制每次自动推进轮数。 [实现](server/engine.ts) |
 | [`ui-message-feedback`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L535) | 装配 | 适配 | 单条回复评价和会话反馈保存在本机。 [实现](web/app.ts) |
@@ -139,17 +141,17 @@
 | [`entry-customization`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L552) | 装配 | 部分 | 可将已启用的插件固定到侧栏。 [实现](web/app.ts) |
 | [`ui-settings-session-log`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L555) | 装配 | 部分 | 下载 Pi 会话快照和事件，不包含 DSH 全量诊断日志。 [实现](web/app.ts) |
 | [`deepseek-chat-import`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L562) | 装配 | 部分 | 导入 JSON 或 ZIP 当前分支的问答，不重放工具和附件。 [实现](server/import.ts) |
-| [`ui-settings-shell`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L570) | 装配 | 适配 | 按秒设置命令超时，按字符限制缓存。 [实现](server/process.ts) |
+| [`ui-settings-shell`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L570) | 装配 | 适配 | 按秒设置前台等待与手动任务时限，按字符限制缓存。 [实现](server/jobs.ts) |
 | [`ui-settings-agent-loop`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L573) | 装配 | 适配 | 数据库保存全局设置，Web 端编辑主题、步骤和模型。 [实现](server/main.ts) |
-| [`ui-settings-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L576) | 装配 | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
+| [`ui-settings-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L576) | 装配 | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
 | [`ui-settings-web-search`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L579) | 装配 | 部分 | SearXNG 搜索、限次、结果条数和本地网页正文提取。无官方账号检索。 [实现](server/engine.ts) |
 | [`ui-plan`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L583) | 装配 | 适配 | 只读规划、计划预览、保存与确认后切换到执行。 [实现](web/app.ts) |
 | [`ui-user-questions`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L586) | 装配 | 适配 | 流式聊天、引用消息、模型工具调用、审批和回答提问。 [实现](web/app.ts) |
 | [`ui-trajectory`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L589) | 装配 | 部分 | 按轮次检索、折叠和查看工具时长。没有完整的上游运行日志及子调用树。 [实现](web/app.ts) |
 | [`tool-plugin-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L609) | 关闭¹ | 部分 | 维护本地目录与安装清单，支持文本扩展与 MCP，不连接官方市场。 [实现](shared/catalog.ts) |
-| [`tool-bash`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L612) | 关闭¹ | 部分 | 启动命令、限时、推送输出更新、查看和终止。超长输出仅保留末尾，未完整落盘。 [实现](server/process.ts) |
-| [`tool-pwsh`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L615) | 关闭¹ | 部分 | 启动命令、限时、推送输出更新、查看和终止。超长输出仅保留末尾，未完整落盘。 [实现](server/process.ts) |
-| [`tool-jobs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L628) | 关闭¹ | 部分 | 启动命令、限时、推送输出更新、查看和终止。超长输出仅保留末尾，未完整落盘。 [实现](server/process.ts) |
+| [`tool-bash`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L612) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
+| [`tool-pwsh`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L615) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
+| [`tool-jobs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L628) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
 | [`tool-fs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L631) | 关闭¹ | 适配 | 内置读写、编辑、glob、grep，路径在工作区中解析。 [实现](server/engine.ts) |
 | [`tool-fs-search`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L634) | 关闭¹ | 适配 | 内置读写、编辑、glob、grep，路径在工作区中解析。 [实现](server/engine.ts) |
 | [`skill-filesystem`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L646) | 关闭¹ | 适配 | 通过工作区 SKILL.md 或已启用的技能向模型传入文本。 [实现](server/engine.ts) |
@@ -160,9 +162,9 @@
 | [`compaction-basic`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L671) | 关闭¹ | 适配 | 手动请求摘要，保留数据库中的历史。 [实现](server/engine.ts) |
 | [`command-compact`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L674) | 关闭¹ | 适配 | 手动请求摘要，保留数据库中的历史。 [实现](server/engine.ts) |
 | [`tool-result-pruner`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L677) | 关闭¹ | 部分 | 限制工具返回的文本长度，未实现同等的历史结果裁剪器。 [实现](server/engine.ts) |
-| [`tool-subagent-control`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L684) | 关闭¹ | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
-| [`tool-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L687) | 关闭¹ | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
-| [`tool-subagent-fork`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L690) | 关闭¹ | 适配 | 支持子代理默认模型、独立执行、上下文复制与只读委派。 [实现](server/engine.ts) |
+| [`tool-subagent-control`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L684) | 关闭¹ | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
+| [`tool-subagent`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L687) | 关闭¹ | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
+| [`tool-subagent-fork`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L690) | 关闭¹ | 适配 | 异步只读子会话、上下文复制、模型选择、按名续聊与等待。限直属一层。 [实现](server/agents.ts) |
 | [`agent-instructions`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L693) | 关闭¹ | 适配 | Pi 系统提示、工作区 AGENTS.md 与用户指令组合。 [实现](server/engine.ts) |
 | [`tool-todo`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L696) | 关闭¹ | 适配 | 模型和用户可维护会话清单。 [实现](server/engine.ts) |
 | [`tool-web`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L699) | 关闭¹ | 部分 | SearXNG 搜索、限次、结果条数和本地网页正文提取。无官方账号检索。 [实现](server/engine.ts) |
