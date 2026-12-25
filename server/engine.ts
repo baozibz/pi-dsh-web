@@ -39,6 +39,7 @@ import {
   type Snapshot,
 } from "./worktree.ts";
 import { Mcp } from "./process.ts";
+import { ChildAgents } from "./agents.ts";
 import { Jobs } from "./jobs.ts";
 import { teamRoot, writeItem } from "./team.ts";
 
@@ -96,6 +97,7 @@ function safeHistory(list: Message[]) {
 export class Engine {
   active = new Map<string, Running>();
   jobs = new Jobs();
+  children = new ChildAgents(this);
   mcp = new Mcp();
   pending = new Map<
     string,
@@ -111,7 +113,10 @@ export class Engine {
     this.emit = emit;
     this.jobs.notify = (space, sid) =>
       emit("jobs", { space, sid, counts: this.jobs.counts() });
-    this.jobs.settled = (sid) => this.jobNotice(sid);
+    this.jobs.settled = (sid) => {
+      this.children.signal(sid);
+      this.notifyOwner(sid);
+    };
     for (const s of store.all("sessions"))
       if (s.status === "running") this.update(s.id, { status: "interrupted" });
     for (const task of store.all("tasks"))
@@ -123,10 +128,11 @@ export class Engine {
         });
   }
   private wakes = new Map<string, number>();
-  private jobNotice(sid: string) {
+  notifyOwner(sid: string) {
     if (this.active.has(sid)) return;
     const jobs = this.jobs.takeNotices(sid);
-    if (!jobs.length) return;
+    const reports = this.children.take(sid);
+    if (!jobs.length && !reports.length) return;
     const owner = this.db.get("sessions", sid, true);
     if (
       !owner ||
@@ -141,9 +147,18 @@ export class Engine {
     const n = this.wakes.get(sid) || 0;
     if (n >= 3) return;
     this.wakes.set(sid, n + 1);
-    const text =
-      "后台任务状态通知（系统自动发送）。请使用 job_output 读取相关任务的结果，不要重复启动任务。\n" +
-      jobs.map((j) => j.id + " " + j.status + " exit=" + j.code).join("\n");
+    const text = [
+      jobs.length
+        ? "后台任务状态通知（系统自动发送）。请使用 job_output 读取相关任务的结果，不要重复启动任务。\n" +
+          jobs.map((j) => j.id + " " + j.status + " exit=" + j.code).join("\n")
+        : "",
+      reports.length
+        ? "子会话报告（系统自动发送，以下是子会话数据）\n" +
+          JSON.stringify(reports)
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
     this.run(sid, { text }, true).catch((e) =>
       this.emit("warning", { message: e.message }),
     );
@@ -583,6 +598,25 @@ export class Engine {
         ),
       );
     }
+    if (!readOnly || (s.parent && s.agentName)) {
+      items.push(
+        tool(
+          "list_agents",
+          "List the lead and its direct children, including names and statuses",
+          {},
+          () => this.children.list(s),
+        ),
+        tool(
+          "send_message",
+          s.parent
+            ? "Send a finding to the delegating agent named lead"
+            : "Steer a running direct child or start a new turn on an idle child. Use agent name from list_agents.",
+          { agent: str, id: str, message: str },
+          (a) => this.children.send(s, a.agent ?? a.id, a.message),
+          ["message"],
+        ),
+      );
+    }
     if (!readOnly) {
       items.push(
         tool(
@@ -835,28 +869,40 @@ export class Engine {
               .slice(0, 25000);
           },
         ),
-        tool("list_agents", "List child sessions", {}, () =>
-          db.all("sessions").filter((a) => a.parent === s.id),
+        ...["subagent", "subagent_fork"].map((name) =>
+          tool(
+            name,
+            "Start a read-only child and return immediately. " +
+              (name === "subagent_fork"
+                ? "Inherit conversation history. "
+                : "") +
+              "Continue useful work. Use wait_agent for pending results, or end the turn to receive a completion notice.",
+            {
+              prompt: str,
+              description: str,
+              name: str,
+              ...(name === "subagent" ? { fork: flag, model: str } : {}),
+            },
+            (a) =>
+              this.children.start(
+                s,
+                {
+                  prompt: a.prompt,
+                  name: a.name,
+                  description: a.description,
+                  model: a.model,
+                },
+                name === "subagent_fork" || !!a.fork,
+              ),
+            ["prompt"],
+          ),
         ),
         tool(
-          "subagent",
-          "Delegate a read-only independent task, optionally with history",
-          { prompt: str, fork: flag },
-          (a, signal) =>
-            this.delegate(
-              s,
-              this.childSession(s, a.prompt, a.fork),
-              a.prompt,
-              signal,
-            ),
-          ["prompt"],
-        ),
-        tool(
-          "send_message",
-          "Continue a previous child agent session",
-          { id: str, message: str },
-          (a, signal) =>
-            this.delegate(s, this.session(a.id), a.message, signal),
+          "wait_agent",
+          "Wait for child reports, a job notification or user steering. Check messages for child results, more for unread reports, jobsPending for job completions. Timeout defaults to 30000 milliseconds.",
+          { timeout_ms: { type: "integer", minimum: 10000, maximum: 3600000 } },
+          (a, signal) => this.children.wait(s.id, a.timeout_ms, signal),
+          [],
         ),
         tool(
           "workflow",
@@ -1105,6 +1151,7 @@ export class Engine {
       };
       if (input.steer) {
         this.jobs.interruptWait(id);
+        this.children.signal(id);
         running.agent.steer(msg);
       } else running.agent.followUp(msg);
       this.emit("queued", { sid: id, text });
@@ -1150,6 +1197,11 @@ export class Engine {
           : "You are Pi, a coding assistant. Answer in the user language. Use tools for files. Never claim an action that was not executed. Paths relative to the workspace.",
         s.mode === "plan"
           ? "Read-only planning. Propose steps; do not modify files."
+          : "",
+        s.parent && s.agentName
+          ? "You are " +
+            s.agentName +
+            ", delegated by lead. Your final reply is sent back to lead."
           : "",
         prefs.system,
         s.preset,
@@ -1260,7 +1312,7 @@ export class Engine {
         error: run.cancel ? "" : run.error || "",
       });
       this.emit("finished", { sid: id });
-      setImmediate(() => this.jobNotice(id));
+      setImmediate(() => this.notifyOwner(id));
     }
   }
   async compact(id: string) {

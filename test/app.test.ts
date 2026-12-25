@@ -27,7 +27,18 @@ async function setup(t: import("node:test").TestContext) {
     const background = last.role === "user" && text === "testBackground";
     const notification =
       last.role === "user" && text.startsWith("后台任务状态通知");
+    const delegate =
+      last.role === "user" &&
+      (text === "delegate-wait" || text === "delegate-notify");
+    const resume = last.role === "user" && text === "resume-agent";
+    const waitForChild =
+      last.role === "tool" &&
+      payload.messages.at(-2).tool_calls?.[0].function.name === "subagent_fork";
+    if (text === "slow-reader") await delay(600);
     const call =
+      delegate ||
+      resume ||
+      waitForChild ||
       background ||
       notification ||
       readZero ||
@@ -43,31 +54,60 @@ async function setup(t: import("node:test").TestContext) {
           tool_calls: [
             {
               index: 0,
-              id: notification ? "collect" : "abc",
+              id: notification
+                ? "collect"
+                : waitForChild
+                  ? "waitResult"
+                  : resume
+                    ? "resume"
+                    : "abc",
               type: "function",
-              function: {
-                name: notification
-                  ? "job_output"
-                  : background
-                    ? process.platform === "win32"
-                      ? "pwsh"
-                      : "bash"
-                    : readZero
-                      ? "read"
-                      : "write",
-                arguments: JSON.stringify(
-                  background
-                    ? { command: "echo NOTICE_VALUE", run_in_background: true }
-                    : notification
-                      ? { job_id: text.split("\n")[1].split(" ")[0] }
-                      : readZero
-                        ? { path: "note.txt", offset: 0, limit: 0 }
-                        : {
-                            path: "sample.txt",
-                            content: "hello",
-                          },
-                ),
-              },
+              function: delegate
+                ? {
+                    name:
+                      text === "delegate-wait" ? "subagent_fork" : "subagent",
+                    arguments: JSON.stringify({
+                      name: "reader",
+                      description: "读者",
+                      prompt: "slow-reader",
+                    }),
+                  }
+                : waitForChild
+                  ? { name: "wait_agent", arguments: "{}" }
+                  : resume
+                    ? {
+                        name: "send_message",
+                        arguments: JSON.stringify({
+                          agent: "reader",
+                          message: "another turn",
+                        }),
+                      }
+                    : {
+                        name: notification
+                          ? "job_output"
+                          : background
+                            ? process.platform === "win32"
+                              ? "pwsh"
+                              : "bash"
+                            : readZero
+                              ? "read"
+                              : "write",
+                        arguments: JSON.stringify(
+                          background
+                            ? {
+                                command: "echo NOTICE_VALUE",
+                                run_in_background: true,
+                              }
+                            : notification
+                              ? { job_id: text.split("\n")[1].split(" ")[0] }
+                              : readZero
+                                ? { path: "note.txt", offset: 0, limit: 0 }
+                                : {
+                                    path: "sample.txt",
+                                    content: "hello",
+                                  },
+                        ),
+                      },
             },
           ],
         }
@@ -344,6 +384,93 @@ test("Pi background command approval, owner wake, tool collection and no second 
   );
   assert.match(result.content[0].text, /NOTICE_VALUE/);
   assert.equal((await api("state")).jobCounts[id].running, 0);
+});
+test("async fork returns while its child runs and wait_agent delivers its result once", async (t) => {
+  const { api, id, wait, calls } = await setup(t);
+  await api("prompt", { id, text: "parent-context" });
+  await wait(id);
+  await api("prompt", { id, text: "delegate-wait" });
+  const history = await wait(id);
+  const fork = history.messages.find(
+    (m: { role: string; toolName?: string }) =>
+      m.role === "toolResult" && m.toolName === "subagent_fork",
+  );
+  const waited = history.messages.find(
+    (m: { role: string; toolName?: string }) =>
+      m.role === "toolResult" && m.toolName === "wait_agent",
+  );
+  assert.ok(
+    fork && waited,
+    JSON.stringify(
+      history.messages.map((m: { role: string; toolName?: string }) => [
+        m.role,
+        m.toolName,
+      ]),
+    ),
+  );
+  const child = JSON.parse(fork.content[0].text);
+  assert.equal(child.name, "reader");
+  const reply = JSON.parse(waited.content[0].text);
+  assert.equal(reply.timedOut, false);
+  assert.equal(reply.messages[0].id, child.id);
+  assert.equal(reply.messages[0].text, "model-reply");
+  const transcript = await api("history", { id: child.id });
+  assert.equal(transcript.session.parent, id);
+  assert.equal(transcript.session.agentName, "reader");
+  assert.equal(transcript.messages[0].content[0].text, "parent-context");
+  const childCall = calls.find((c) =>
+    JSON.stringify(c.messages.at(-1).content).includes("slow-reader"),
+  );
+  assert.ok(
+    childCall &&
+      !childCall.tools.some((x) =>
+        ["write", "pwsh", "bash", "subagent"].includes(x.function.name),
+      ),
+  );
+  assert.equal(
+    history.messages.filter((m: { role: string }) => m.role === "user").length,
+    2,
+  );
+});
+test("child completion wakes only the owner and a named child accepts a follow-up", async (t) => {
+  const { api, id, wait } = await setup(t);
+  await api("prompt", { id, text: "delegate-notify" });
+  const first = await wait(id);
+  const child = JSON.parse(
+    first.messages.find(
+      (m: { role: string; toolName?: string }) =>
+        m.role === "toolResult" && m.toolName === "subagent",
+    ).content[0].text,
+  );
+  assert.equal(
+    (await api("history", { id: child.id })).session.status,
+    "running",
+  );
+  const notified = await wait(
+    id,
+    (h) =>
+      h.session.status === "done" &&
+      h.messages.filter((m) => m.role === "user").length === 2,
+  );
+  assert.match(JSON.stringify(notified.messages.at(-2)), /子会话报告/);
+  const other = await api("new", { space: "default" });
+  await api("prompt", { id: other.id, text: "resume-agent" });
+  const denied = await wait(other.id);
+  assert.ok(
+    denied.messages.find(
+      (m: { role: string; toolName?: string }) =>
+        m.role === "toolResult" && m.toolName === "send_message",
+    ).isError,
+  );
+  await api("prompt", { id, text: "resume-agent" });
+  const next = await wait(
+    id,
+    (h) =>
+      h.session.status === "done" &&
+      h.messages.filter((m) => m.role === "user").length === 4,
+  );
+  assert.match(JSON.stringify(next.messages.at(-2)), /子会话报告/);
+  assert.equal((await api("history", { id: child.id })).messages.length, 4);
 });
 test("cron and manual task run", async (t) => {
   const { api } = await setup(t);

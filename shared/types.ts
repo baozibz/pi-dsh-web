@@ -52,6 +52,7 @@ export interface Session extends Options {
   pin?: boolean;
   archived?: boolean;
   parent?: string;
+  agentName?: string;
   error?: string;
   steps?: number;
   summary?: string;

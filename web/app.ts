@@ -2946,13 +2946,23 @@ async function action(
           .map((c) =>
             entry(
               "bot",
-              c.title,
-              c.status + " · " + c.model,
-              btn("session", "打开", "", c.id),
+              c.agentName ? c.agentName + " · " + c.title : c.title,
+              statuses[c.status] + " · " + c.model,
+              btn("session", "打开", "", c.id) +
+                (c.status === "running"
+                  ? btn("stopChild", "停止", "square", c.id)
+                  : ""),
             ),
           )
           .join(""),
     );
+  }
+  if (act === "stopChild") {
+    if (byId("sessions", id)?.parent !== sid) return;
+    await api("stop", { id });
+    modal.close();
+    await refresh();
+    return;
   }
   if (act === "team" || act === "toggleTeam") {
     if (!sid) {

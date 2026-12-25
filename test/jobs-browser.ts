@@ -2,7 +2,19 @@ import { chromium } from "playwright-core";
 import { launch } from "./harness.ts";
 import assert from "node:assert/strict";
 
-const service = await launch();
+import { createServer } from "node:http";
+const model = createServer((_req, res) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream" });
+  res.write(": waiting for manual cancellation\n\n");
+});
+await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
+const service = await launch({
+  PI_MODELS: "mock",
+  PI_BASE_URL:
+    "http://127.0.0.1:" +
+    (model.address() as import("node:net").AddressInfo).port +
+    "/v1",
+});
 let browser: import("playwright-core").Browser;
 try {
   const space = "default";
@@ -62,11 +74,31 @@ try {
     .click();
   await jobs.locator("summary").filter({ hasText: "已取消" }).waitFor();
   assert.equal(await jobs.locator("details").count(), 2);
+  await page.locator("#tabs [data-act=drawer]").click();
+  await page.locator("#bar [data-act=agents]").click();
+  await page.locator("dialog [data-act=child]").click();
+  await page.fill("dialog [name=text]", "等待停止");
+  await page.locator("dialog button.primary").click();
+  const child = page
+    .locator("#sessions button[data-act=session].active")
+    .filter({ hasText: "等待停止" });
+  await child.waitFor();
+  const childId = await child.getAttribute("data-id");
+  await open(a.id);
+  await page.locator("#bar [data-act=agents]").click();
+  await page.locator("dialog [data-act=stopChild]").click();
+  assert.equal((await service.wait(childId)).session.status, "aborted");
+  assert.equal(
+    (await service.api("history", { id: a.id })).session.status,
+    "idle",
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Two-session visibility, live output, stop, exit 7, expand and reload passed",
+    "Two-session visibility, live output, stop, exit 7, expand, reload and stopping a child passed",
   );
 } finally {
   await browser?.close();
+  model.closeAllConnections();
+  model.close();
   await service.close();
 }

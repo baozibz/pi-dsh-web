@@ -81,6 +81,11 @@ export class Jobs {
     }
     return counts;
   }
+  pendingNotice(sid: string) {
+    return [...this.items.values()].some(
+      (job) => job.info.sid === sid && job.notice,
+    );
+  }
   takeNotices(sid: string) {
     const notices: JobInfo[] = [];
     for (const job of this.items.values())
