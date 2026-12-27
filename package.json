@@ -26,6 +26,8 @@
     "format": "prettier --write server shared scripts web/app.ts web/preview.ts web/keyboard.ts web/index.html web/styles.css test",
     "preverify-docs": "npm run docs:check && npm run build",
     "verify-codex-job": "node --use-env-proxy --env-file-if-exists=.env test/real-job.ts",
+    "verify-codex-team": "node --use-env-proxy --env-file-if-exists=.env test/real-team.ts",
+    "verify-team": "npm run build && node test/team-browser.ts",
     "verify-jobs": "npm run build && node test/jobs-browser.ts"
   },
   "dependencies": {

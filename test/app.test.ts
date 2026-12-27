@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { launch } from "./harness.ts";
 import type { Task } from "../shared/types.ts";
 import { nextTime } from "../server/engine.ts";
+import { Store } from "../server/store.ts";
 
 async function setup(t: import("node:test").TestContext) {
   const calls: {
@@ -222,6 +223,239 @@ test("import selected text branch and feedback without replaying tools", async (
     api("import", { files: [file], space: "default", model: "mock" }),
   );
 });
+test("legacy single dependencies survive migration and server restarts", async (t) => {
+  const first = await launch();
+  t.after(first.close);
+  const session = await first.api("new", { space: "default", team: true });
+  await first.close();
+  const data = join(first.dir, "data");
+  const store = new Store(data, first.root);
+  try {
+    store.put("sessions", {
+      ...session,
+      board: [
+        {
+          id: "old-a",
+          title: "第一项",
+          dependency: "",
+          assignee: "",
+          status: "pending",
+        },
+        {
+          id: "old-b",
+          title: "第二项",
+          dependency: "old-a",
+          assignee: "",
+          status: "pending",
+        },
+      ],
+    });
+  } finally {
+    store.db.close();
+  }
+  const options = { PI_DATA: data, PI_WORKSPACE: first.root };
+  const second = await launch(options);
+  t.after(second.close);
+  const id = session.id;
+  const { tasks } = await second.api("team_task_list", { id });
+  assert.deepEqual(tasks[1].blockedBy, ["old-a"]);
+  assert.equal(tasks[1].ready, false);
+  assert.equal(tasks[0].revision, 1);
+  for (const [action, revision] of [
+    ["claim", 1],
+    ["complete", 2],
+  ]) {
+    await second.api("team_task_update", {
+      id,
+      task_id: "old-a",
+      expected_revision: revision,
+      action,
+    });
+  }
+  await second.close();
+  const third = await launch(options);
+  t.after(third.close);
+  const result = await third.api("team_task_list", { id });
+  assert.equal(result.tasks[0].revision, 3);
+  assert.equal(result.tasks[0].status, "completed");
+  assert.equal(result.tasks[1].ready, true);
+  assert.deepEqual(result.tasks[1].blockedBy, ["old-a"]);
+});
+
+test("team tasks enforce versions, access, ownership and live roots", async (t) => {
+  const { api, id, wait, calls } = await setup(t);
+  const create = () =>
+    api("team_task_create", { id, subject: "核对", description: "验收编号" });
+  await assert.rejects(create(), /开启团队/);
+  await api("update", { id, team: true });
+  const a = await create();
+  const child = await api("child", { id, text: "读者" });
+  await wait(child.id);
+  const tools = calls[0].tools.map((t) => t.function.name);
+  for (const name of [
+    "team_task_create",
+    "team_task_get",
+    "team_task_list",
+    "team_task_update",
+  ])
+    assert.ok(tools.includes(name));
+  assert.ok(!tools.includes("team_assign") && !tools.includes("write"));
+  const change = (who: string, revision: number, action: string, args = {}) =>
+    api("team_task_update", {
+      id: who,
+      task_id: a.id,
+      expected_revision: revision,
+      action,
+      ...args,
+    });
+  const other = await api("new", { space: "default", team: true });
+  await assert.rejects(change(other.id, 1, "claim"), /任务不存在/);
+  await assert.rejects(
+    change(id, 1, "reassign", { owner: other.id }),
+    /本团队/,
+  );
+  await assert.rejects(
+    change(child.id, 1, "edit", { subject: "抢改" }),
+    /负责人/,
+  );
+  await assert.rejects(
+    api("board", {
+      id: child.id,
+      item: { id: a.id, revision: 1, status: "done" },
+    }),
+    /主会话/,
+  );
+  const races = await Promise.allSettled([
+    change(id, 1, "claim"),
+    change(child.id, 1, "claim"),
+  ]);
+  assert.equal(races.filter((r) => r.status === "fulfilled").length, 1);
+  assert.ok(
+    races.some(
+      (r) => r.status === "rejected" && /版本冲突/.test(r.reason.message),
+    ),
+  );
+  await assert.rejects(
+    api("board", { id, item: { id: a.id, title: "旧页面" } }),
+    /版本冲突/,
+  );
+  const assigned = await change(id, 2, "reassign", { owner: child.id });
+  assert.equal(assigned.owner, child.id);
+  await assert.rejects(
+    change(child.id, 3, "reassign", { owner: "lead" }),
+    /仅主会话/,
+  );
+  const owned = await api("team_task_list", {
+    id,
+    owner: child.id,
+    status: "in_progress",
+  });
+  assert.deepEqual(owned.tasks, [assigned]);
+  assert.equal(calls.length, 1);
+  assert.equal((await change(child.id, 3, "complete")).status, "completed");
+  const reopened = await change(id, 4, "reopen");
+  assert.equal(reopened.owner, undefined);
+  assert.equal(reopened.ready, true);
+  assert.equal((await change(child.id, 5, "claim")).owner, child.id);
+  assert.equal((await change(child.id, 6, "release")).owner, undefined);
+  await api("update", { id, team: false });
+  await assert.rejects(change(child.id, 7, "claim"), /开启团队/);
+  await api("update", { id, team: true });
+  assert.equal((await api("team_task_get", { id, task_id: a.id })).revision, 7);
+});
+
+test("multiple blockers, scope hints, pagination and deleted task snapshots", async (t) => {
+  const { api, id } = await setup(t);
+  await api("update", { id, team: true });
+  const create = (
+    subject: string,
+    write_scopes: string[] = [],
+    blocked_by: string[] = [],
+  ) =>
+    api("team_task_create", {
+      id,
+      subject,
+      description: "验收",
+      write_scopes,
+      blocked_by,
+    });
+  const update = (
+    task_id: string,
+    expected_revision: number,
+    action: string,
+    args = {},
+  ) =>
+    api("team_task_update", {
+      id,
+      task_id,
+      expected_revision,
+      action,
+      ...args,
+    });
+  const get = (task_id: string) => api("team_task_get", { id, task_id });
+  const list = (args = {}) => api("team_task_list", { id, ...args });
+  for (const p of [
+    "../x",
+    "C:/x",
+    "./D:/dir",
+    "dir//x",
+    "/root",
+    "a/./b",
+    "..\\x",
+  ])
+    await assert.rejects(create("bad", [p]), /相对路径/);
+  const a = await create("A", ["./reports/", "reports"]);
+  const b = await create("B", ["reports-v2"]);
+  const c = await create("C", ["reports\\status.md"], [a.id, b.id]);
+  const d = await create("D", [], [c.id]);
+  assert.deepEqual(a.writeScopes, ["reports"]);
+  assert.deepEqual(c.writeScopes, ["reports/status.md"]);
+  assert.equal(c.ready, false);
+  await assert.rejects(create("invalid", [], [a.id, a.id]), /重复/);
+  await assert.rejects(create("invalid", [], ["missing"]), /不存在/);
+  await assert.rejects(
+    update(b.id, 1, "set_dependencies", { blocked_by: [a.id, d.id] }),
+    /循环/,
+  );
+  await assert.rejects(update(a.id, 1, "delete"), /下游/);
+  await assert.rejects(update(a.id, 1, "complete"), /进行中/);
+  await assert.rejects(update(c.id, 1, "claim"), /阻塞/);
+  await assert.rejects(update(c.id, 1, "reassign", { owner: "lead" }), /阻塞/);
+  await assert.rejects(list({ owner: "lead", unowned: true }), /同时/);
+  for (const args of [
+    { limit: 101 },
+    { cursor: -1 },
+    { ready: 1 },
+    { status: "active" },
+  ])
+    await assert.rejects(list(args));
+  const page = await list({ limit: 1, ready: true, unowned: true });
+  assert.deepEqual(page, { tasks: [a], nextCursor: 1 });
+  assert.deepEqual(await list({ cursor: page.nextCursor, ready: true }), {
+    tasks: [b],
+  });
+  await update(a.id, 1, "claim");
+  assert.deepEqual((await get(c.id)).writeScopeWarnings, [
+    "write scopes overlap with " + a.id,
+  ]);
+  assert.deepEqual((await get(b.id)).writeScopeWarnings, []);
+  await update(a.id, 2, "complete");
+  assert.equal((await get(c.id)).ready, false);
+  assert.deepEqual((await get(c.id)).writeScopeWarnings, []);
+  await update(b.id, 1, "claim");
+  await update(b.id, 2, "complete");
+  assert.equal((await get(c.id)).ready, true);
+  assert.equal((await get(c.id)).revision, 1);
+  await update(c.id, 1, "edit", { write_scopes: [], description: "更新验收" });
+  assert.deepEqual((await get(c.id)).writeScopes, []);
+  await update(d.id, 1, "set_dependencies", { blocked_by: [] });
+  await update(c.id, 2, "delete");
+  assert.equal((await get(c.id)).status, "deleted");
+  await assert.rejects(update(c.id, 3, "edit", { subject: "复活" }), /已删除/);
+  await assert.rejects(create("invalid", [], [c.id]), /不存在/);
+  assert.equal((await list()).tasks.length, 3);
+});
+
 test("team dependencies, goal rounds and explicit read-only mode", async (t) => {
   const { api, id, calls, wait } = await setup(t);
   await api("update", {
@@ -237,13 +471,27 @@ test("team dependencies, goal rounds and explicit read-only mode", async (t) => 
     item: { title: "part two", dependency: first.id },
   });
   await assert.rejects(
-    api("board", { id, item: { id: first.id, dependency: second.id } }),
+    api("board", {
+      id,
+      item: { id: first.id, revision: 1, dependency: second.id },
+    }),
+    /循环依赖/,
   );
   await assert.rejects(
-    api("board", { id, item: { id: second.id, status: "active" } }),
+    api("board", {
+      id,
+      item: { id: second.id, revision: 1, status: "active" },
+    }),
+    /阻塞/,
   );
-  await api("board", { id, item: { id: first.id, status: "done" } });
-  await api("board", { id, item: { id: second.id, status: "active" } });
+  await api("board", {
+    id,
+    item: { id: first.id, revision: 1, status: "done" },
+  });
+  await api("board", {
+    id,
+    item: { id: second.id, revision: 1, status: "active" },
+  });
   await api("prompt", { id, text: "proceed" });
   await wait(id);
   assert.equal(calls.length, 2);

@@ -23,7 +23,7 @@ import {
 } from "./store.ts";
 import { Engine, nextTime } from "./engine.ts";
 import { conversation } from "./import.ts";
-import { writeItem } from "./team.ts";
+import { teamTask, writeItem } from "./team.ts";
 import { configureCodex } from "./codex.ts";
 import { seedModels, validateModel, complete } from "./models.ts";
 import { serveDocs } from "./docs.ts";
@@ -173,7 +173,7 @@ async function api(op: string, a: Record<string, any>) {
       return engine.startWorkflow(s, steps);
     }
     case "new":
-      return engine.create({ ...a, space });
+      return engine.create({ ...a, space, parent: undefined });
     case "import": {
       check(
         Array.isArray(a.files) && a.files.length > 0 && a.files.length <= 250,
@@ -186,6 +186,11 @@ async function api(op: string, a: Record<string, any>) {
         return s.id;
       });
     }
+    case "team_task_create":
+    case "team_task_list":
+    case "team_task_get":
+    case "team_task_update":
+      return teamTask(engine, getSession(id), op, a);
     case "board":
       return writeItem(engine, getSession(id), a.item);
     case "feedback": {
@@ -223,6 +228,11 @@ async function api(op: string, a: Record<string, any>) {
       ])
         if (Object.hasOwn(a, key)) Object.assign(attrs, { [key]: a[key] });
       if ("title" in attrs) attrs.title = required(attrs.title, 120);
+      if ("team" in attrs)
+        check(
+          !getSession(id).parent && typeof attrs.team === "boolean",
+          "仅主会话可切换团队协作",
+        );
       if ("profile" in attrs) check(validProfile(attrs.profile), "未知预设");
       if ("sessionFeedback" in attrs)
         attrs.sessionFeedback = String(attrs.sessionFeedback).slice(0, 3000);

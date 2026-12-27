@@ -41,7 +41,13 @@ import {
 import { Mcp } from "./process.ts";
 import { ChildAgents } from "./agents.ts";
 import { Jobs } from "./jobs.ts";
-import { teamRoot, writeItem } from "./team.ts";
+import {
+  legacyTasks,
+  teamRoot,
+  teamTask,
+  teamTools,
+  writeItem,
+} from "./team.ts";
 
 const str = { type: "string" },
   flag = { type: "boolean" };
@@ -583,20 +589,39 @@ export class Engine {
       });
     if (teamRoot(this, s).team) {
       items.push(
+        ...teamTools.map((spec) =>
+          tool(
+            spec.name,
+            spec.about,
+            spec.fields,
+            (a) => teamTask(this, s, spec.name, a),
+            [...spec.required],
+          ),
+        ),
         tool(
           "team_tasks",
-          "List the team's shared tasks and dependencies",
+          "Legacy board view. Prefer team_task_list.",
           {},
-          () => teamRoot(this, s).board ?? [],
-        ),
-        tool(
-          "team_assign",
-          "Create a task or update an existing task, optional dependency and assignee session ids",
-          { id: str, title: str, status: str, dependency: str, assignee: str },
-          (a) => writeItem(this, s, a),
-          ["title"],
+          () => legacyTasks(this, s),
         ),
       );
+      if (!s.parent)
+        items.push(
+          tool(
+            "team_assign",
+            "Legacy lead-only board editor. Existing tasks require id and revision. Prefer team_task_update.",
+            {
+              id: str,
+              revision: { type: "integer" },
+              title: str,
+              status: str,
+              dependency: str,
+              assignee: str,
+            },
+            (a) => writeItem(this, s, a),
+            ["title"],
+          ),
+        );
     }
     if (!readOnly || (s.parent && s.agentName)) {
       items.push(
@@ -1210,9 +1235,12 @@ export class Engine {
             s.goal +
             ". When achieved, call update_goal with an empty string."
           : "",
-        teamRoot(this, s).team
-          ? "Use team_tasks and team_assign to coordinate shared tasks. Your session ID is " +
-            s.id
+        teamRoot(this, s).team &&
+        s.profile !== "minimal" &&
+        s.profile !== "chat"
+          ? "Your team name is " +
+            (s.parent ? s.agentName || s.id : "lead") +
+            ". Use team_task_list and team_task_get, then team_task_update with the latest expected_revision to claim ready tasks and complete your work. On conflict read again. Only lead can reassign by agent name. Write scopes warn of overlap and grant no permissions. Board changes never wake agents. Use send_message to start work and wait_agent for delegated results when available."
           : "",
         s.todos.length ? "Checklist: " + JSON.stringify(s.todos) : "",
         ...plugins,

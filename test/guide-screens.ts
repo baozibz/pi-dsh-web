@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { launch } from "./harness.ts";
+import { populateBoard } from "./board-ui.ts";
 
 // Only the model responses are scripted. Pi executes the real read and edit tools.
 const model = createServer(async (req, res) => {
@@ -92,6 +93,7 @@ try {
       .first()
       .click();
   const shot = async (file: string, targets: string[] = [], scope = "body") => {
+    if (process.argv.includes("--team-only") && file !== "team") return;
     const frame = p.locator(scope);
     await frame.waitFor();
     await p.evaluate(() => document.fonts.ready.then(() => {}));
@@ -237,19 +239,10 @@ try {
   await act("kill", "#jobRows");
   await p.locator("#jobRows summary").filter({ hasText: "已取消" }).waitFor();
   await act("drawer", "#tabs");
-  await act("agents", "#bar");
-  await act("team", "dialog");
-  for (const title of ["核对 note.txt 当前编号", "更新报告中的编号"]) {
-    await act("boardItem", "dialog");
-    await p.fill("dialog [name=title]", title);
-    if (title.startsWith("更新"))
-      await p.selectOption("dialog [name=dependency]", { index: 1 });
-    else await p.selectOption("dialog [name=status]", "active");
-    await p.locator("dialog button.primary").click();
-    await p.getByText(title, { exact: true }).first().waitFor();
-  }
-  await p.getByText(/被依赖阻塞/).waitFor();
+  await p.setViewportSize({ width: 1200, height: 984 });
+  await populateBoard(p);
   await shot("team", [], "dialog[open]");
+  await p.setViewportSize({ width: 1200, height: 756 });
   await p.keyboard.press("Escape");
   await act("tasks");
   await act("createTask");

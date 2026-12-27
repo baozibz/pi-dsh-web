@@ -27,16 +27,25 @@ export interface Options {
   preset: string;
   todos: { text: string; done: boolean }[];
 }
-export interface BoardItem {
+interface TaskIdentity {
   id: string;
   title: string;
   assignee: string;
-  dependency: string;
+}
+export interface LegacyBoardItem extends TaskIdentity {
   status: "pending" | "active" | "done";
+  dependency: string;
+}
+export interface BoardItem extends TaskIdentity {
+  status: LegacyBoardItem["status"] | "deleted";
+  revision: number;
+  description: string;
+  blockedBy: string[];
+  writeScopes: string[];
 }
 export interface Session extends Options {
   gitChanges?: import("../server/worktree.ts").Delta[];
-  board?: BoardItem[];
+  board?: (BoardItem | LegacyBoardItem)[];
   team?: boolean;
   goalPaused?: boolean;
   goalRounds?: number;

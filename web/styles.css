@@ -770,6 +770,83 @@ dialog::backdrop {
   background: #10162642;
   backdrop-filter: blur(2px);
 }
+dialog:has(#teamRows) {
+  width: min(640px, 96vw);
+}
+.teamCard {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 10px;
+  padding: 14px 16px 9px;
+  overflow-wrap: anywhere;
+}
+.teamCard strong {
+  min-width: min(180px, 100%);
+}
+.teamCard small,
+.teamCard p:not(.danger),
+.teamHint {
+  color: var(--sub);
+  font-size: 13px;
+}
+.teamCard p {
+  margin: 7px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.teamDetail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#teamActivity details {
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+}
+#teamActivity summary {
+  cursor: pointer;
+}
+.taskBadge {
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 4px 8px;
+  background: var(--hover);
+  color: var(--sub);
+}
+.taskBadge.ready,
+.taskBadge.active,
+#teamRows button.selected {
+  background: var(--tint);
+  color: var(--blue);
+}
+#teamRows button {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 5px 9px;
+}
+.teamDeps {
+  margin: 12px 0;
+  padding: 0 12px;
+  max-height: 175px;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.teamDeps legend {
+  font-size: 13px;
+}
+.teamDeps label {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.teamDeps input {
+  flex-shrink: 0;
+}
 dialog header {
   justify-content: space-between;
   margin-bottom: 14px;
