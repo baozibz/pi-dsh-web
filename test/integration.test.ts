@@ -41,6 +41,11 @@ test("docs require login, preserve article content and have a plain text fallbac
   t.after(app.close);
   const headers = { authorization: "Bearer " + app.token };
   assert.equal((await fetch(app.url + "/docs")).status, 401);
+  for (const path of ["/docs/download.html", "/docs/guide.zip"]) {
+    const loggedOut = await fetch(app.url + path);
+    assert.equal(loggedOut.status, 401);
+    assert.equal(loggedOut.headers.get("content-disposition"), null);
+  }
   const response = await fetch(app.url + "/docs/", { headers });
   assert.equal(response.status, 200);
   const page = await response.text();
@@ -60,9 +65,21 @@ test("docs require login, preserve article content and have a plain text fallbac
     await fetch(app.url + "/docs/README.md", { headers })
   ).text();
   const zip = await fetch(app.url + "/docs/guide.zip", { headers });
+  assert.equal(zip.status, 200);
+  assert.equal(
+    zip.headers.get("content-disposition"),
+    'attachment; filename="guide.zip"',
+  );
   assert.equal(zip.headers.get("content-type"), "application/zip");
   const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
   const html = readFileSync("docs/index.html", "utf8").replaceAll("\r\n", "\n");
+  const single = await fetch(app.url + "/docs/download.html", { headers });
+  assert.equal(
+    single.headers.get("content-disposition"),
+    'attachment; filename="pi-dsh-guide.html"',
+  );
+  assert.equal(single.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.ok((await single.text()).replaceAll("\r\n", "\n") === html);
   assert.equal(strFromU8(files["index.html"]).replaceAll("\r\n", "\n"), html);
   const guide = JSON.parse(readFileSync("guide.json", "utf8"));
   assert.ok(guide.chapters.length >= 15);

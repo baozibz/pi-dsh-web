@@ -134,7 +134,18 @@ export function illustrate(
       !check && page.includes("<script>") && page.includes("</style>"),
       "缺少图解阅读器",
     );
-    page = page.replace("</style>", css + "</style>").replace("<script>", zoom);
+    page = page
+      .replace("</style>", css + "</style>")
+      .replace("<script>", zoom)
+      .replaceAll("上游文件 ↗", "项目源码 ↗")
+      .replace(
+        "</head>",
+        `<noscript><style>
+        #find,#mode,#menu,#side,.toc,.copy,.menus,.pager,.guide-shot button::after{display:none!important}
+        #layout,#reader,.chapter,.answers{display:block!important}
+        .guide-shot button,.guide-shot img{cursor:default}
+      </style></noscript></head>`,
+      );
     zip["index.html"] = strToU8(page);
     const data = zipSync(zip, { mtime: new Date(2020, 0, 1), level: 9 });
     writeFileSync("docs/index.html", page);

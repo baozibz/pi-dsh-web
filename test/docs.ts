@@ -3,7 +3,9 @@ import { launch } from "./harness.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { unzipSync } from "fflate";
 const backend = await launch({ PI_CODEX_MODEL: "gpt-6.3-astra" });
 let browser: import("playwright-core").Browser;
 try {
@@ -35,8 +37,39 @@ try {
   const opened = context.waitForEvent("page");
   await page.click('#pop [data-act="docs"]');
   const online = await opened;
+  const folder = mkdtempSync(resolve(tmpdir(), "pi-docs-"));
+  const save = async (label: string, name: string) => {
+    const downloaded = online.waitForEvent("download");
+    await online.getByRole("link", { name: label, exact: true }).click();
+    const file = await downloaded;
+    assert.equal(file.suggestedFilename(), name);
+    const path = resolve(folder, name);
+    await file.saveAs(path);
+    return readFileSync(path);
+  };
+  const single = await save("保存单页", "pi-dsh-guide.html");
+  assert.ok(single.equals(readFileSync("docs/index.html")));
+  const archive = await save("下载 ZIP", "guide.zip");
+  assert.ok(archive.equals(readFileSync("docs/guide.zip")));
+  const extracted = unzipSync(archive);
+  assert.ok(single.equals(extracted["index.html"]));
+  const offlinePath = resolve(folder, "index.html");
+  writeFileSync(offlinePath, extracted["index.html"]);
+  const plain = await browser.newPage({
+    javaScriptEnabled: false,
+    offline: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await plain.goto(pathToFileURL(resolve(folder, "pi-dsh-guide.html")).href);
+  for (const { id } of chapters)
+    assert.ok(await plain.locator("#c-" + id + " article").isVisible(), id);
+  await plain.close();
+  console.log(
+    "HTML and ZIP downloads, archive contents and offline reading without JavaScript OK",
+  );
   const offline = await context.newPage();
-  await offline.goto(pathToFileURL(resolve("docs/index.html")).href);
+  await offline.route(/^https?:/, (route) => route.abort());
+  await offline.goto(pathToFileURL(offlinePath).href);
   for (const doc of [online, offline]) {
     watch(doc);
     await doc.locator('a[href="#preface"]:visible').first().click();

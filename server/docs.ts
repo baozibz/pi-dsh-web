@@ -7,6 +7,7 @@ const pages = new Map([
   ["/docs", "index.html"],
   ["/docs/", "index.html"],
   ["/docs/index.html", "index.html"],
+  ["/docs/download.html", "index.html"],
   ["/docs/README.md", "README.md"],
   ["/docs/guide.zip", "guide.zip"],
 ]);
@@ -23,6 +24,7 @@ export function serveDocs(
     return;
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   if (!authenticated) {
     res.statusCode = 401;
     res.end(
@@ -31,9 +33,12 @@ export function serveDocs(
     return;
   }
   const data = readFileSync(join(base, "docs", file));
-  if (file === "guide.zip") {
-    res.setHeader("Content-Type", "application/zip");
-    res.setHeader("Content-Disposition", 'attachment; filename="guide.zip"');
+  if (file === "guide.zip" || path === "/docs/download.html") {
+    const archive = file === "guide.zip";
+    if (archive) res.setHeader("Content-Type", "application/zip");
+    const name = archive ? "guide.zip" : "pi-dsh-guide.html";
+    res.setHeader("Content-Disposition", 'attachment; filename="' + name + '"');
+    res.setHeader("Content-Length", data.length);
     res.end(data);
     return;
   }
@@ -50,6 +55,10 @@ export function serveDocs(
   const html = data
     .toString("utf8")
     .replace("<script>", '<script nonce="' + nonce + '">')
+    .replace(
+      '<a href="#contents">浏览目录</a>',
+      '<a href="#contents">浏览目录</a><a href="/docs/download.html" download>保存单页</a><a href="/docs/guide.zip" download>下载 ZIP</a>',
+    )
     .replace(
       "<body>",
       '<body><noscript><p>浏览器未启用脚本。<a href="/docs/README.md">阅读完整文字版</a></p></noscript>',

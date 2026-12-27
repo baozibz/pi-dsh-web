@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 import { illustrate, type Figure } from "./guide-figures.ts";
+import { checkLinks } from "./guide-check.ts";
 
 type Source = [string, number, number, string];
 type Block =
@@ -142,9 +143,10 @@ const text =
   [
     "# Pi DSH Web 图解手册",
     g.intro,
-    "[项目首页](../README.md) · [核心差异](../CORE-AUDIT.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)",
+    "[项目首页](../README.md) · [核心差异](../CORE-AUDIT.md) · [功能对照](../FEATURES.md) · [下载 ZIP 原文件](https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip) · [导读源文件](../guide.json)",
     "## 从这里开始",
-    "本页包含全部章节，可在 GitHub 直接阅读。运行工作台后也可点击「更多 → 使用文档」。离线版需要先解压 guide.zip，用浏览器打开其中的 index.html。使用不执行脚本的预览器时，请直接读本页。",
+    "本页包含全部章节，直接向下阅读即可。想放大截图、搜索或操作示例，请在工作台点「更多 → 使用文档」。首页的「保存单页」会下载可独立打开的 HTML。",
+    "遇到「未知文件格式（guide.zip）」时，可直接读本页，也可以按[离线阅读与下载排查](#docs)保存文件。ZIP 需要先解压，再用浏览器打开其中的 index.html。",
     g.version + "　" + g.audience,
     g.scope,
     table([
@@ -171,5 +173,6 @@ const text =
 if (check) {
   if (readFileSync("docs/README.md", "utf8").replaceAll("\r\n", "\n") !== text)
     throw Error("文字版与导读不同步，请执行 npm run docs:markdown");
+  checkLinks(g.blob, text);
 } else writeFileSync("docs/README.md", text);
 console.log(g.chapters.length + " chapters · " + text.length + " characters");
