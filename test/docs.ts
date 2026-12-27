@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 const backend = await launch({ PI_CODEX_MODEL: "gpt-6.3-astra" });
 let browser: import("playwright-core").Browser;
 try {
-  const chapters = JSON.parse(readFileSync("guide.json", "utf8")).chapters;
+  const chapters: { id: string; title: string; figures?: { alt: string }[] }[] =
+    JSON.parse(readFileSync("guide.json", "utf8")).chapters;
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || "msedge",
   });
@@ -55,7 +56,41 @@ try {
           ),
         chapter.title,
       );
+      const images = doc.locator("#c-" + chapter.id + " .guide-shot img");
+      assert.equal(
+        await images.count(),
+        chapter.figures?.length ?? 0,
+        chapter.id,
+      );
+      for (const img of await images.all()) {
+        await img.evaluate((el: HTMLImageElement) => el.decode());
+        assert.ok(
+          await img.evaluate(
+            (el: HTMLImageElement) =>
+              el.naturalWidth > 0 &&
+              el.alt.length > 0 &&
+              el.src.startsWith("data:image/png;base64,"),
+          ),
+        );
+      }
+      const panels = doc.locator("#c-" + chapter.id + " .panel");
+      for (const panel of await panels.all()) {
+        const answers = panel.locator(".answers:visible");
+        const first = await answers.innerText();
+        for (const select of await panel.locator("select").all())
+          await select.selectOption({
+            index: (await select.locator("option").count()) - 1,
+          });
+        assert.notEqual(await answers.innerText(), first);
+      }
     }
+    await doc.evaluate(() => {
+      location.hash = "c-map";
+    });
+    const link = doc.locator("#c-map .diagram svg a").first();
+    const target = await link.getAttribute("href");
+    await link.click();
+    await doc.waitForFunction((hash) => location.hash === hash, target);
     await doc.locator("#find").click();
     await doc.locator("input:visible").first().fill("createAgent");
     await doc.waitForFunction(() =>
@@ -66,14 +101,34 @@ try {
     await doc.locator("#search").evaluate((d: HTMLDialogElement) => d.close());
     await doc.locator("#mode").click();
     await doc.setViewportSize({ width: 390, height: 844 });
-    assert.equal(
-      await doc.evaluate(() => document.documentElement.scrollWidth),
-      390,
-    );
+    for (const chapter of chapters) {
+      await doc.evaluate((id) => {
+        location.hash = "c-" + id;
+      }, chapter.id);
+      await doc.locator("#c-" + chapter.id).waitFor();
+      assert.equal(
+        await doc.evaluate(() => document.documentElement.scrollWidth),
+        390,
+        chapter.id,
+      );
+      if (chapter.figures?.length) {
+        await doc
+          .locator("#c-" + chapter.id + " .guide-shot button")
+          .first()
+          .click();
+        const large = doc.locator("#zoom img");
+        await large.waitFor();
+        assert.equal(await large.getAttribute("alt"), chapter.figures[0].alt);
+        await large.click();
+        assert.ok(await large.evaluate((el) => el.classList.contains("full")));
+        await doc.keyboard.press("Escape");
+        await doc.locator("#zoom").waitFor({ state: "hidden" });
+      }
+    }
     console.log(
       doc.url().split(":")[0],
       chapters.length,
-      "chapters with visible text, search and narrow layout OK",
+      "chapters, images, zoom, navigation, controls, search and narrow layout OK",
     );
   }
   assert.deepEqual(errors, []);

@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { illustrate, type Figure } from "./guide-figures.ts";
+
 type Source = [string, number, number, string];
 type Block =
   | string
@@ -11,10 +13,17 @@ type Block =
   | { flow: string[][] }
   | { links: string[][] }
   | { graph: [string[][][], string[][]] }
+  | { panel: [Record<string, string[]>, [string, string, string][][]] }
   | { tip: string }
   | { verified: string }
   | { warn: string };
-type Chapter = { title: string; id: string; group: string; blocks: Block[] };
+type Chapter = {
+  title: string;
+  id: string;
+  group: string;
+  blocks: Block[];
+  figures?: Figure[];
+};
 const g = JSON.parse(readFileSync("guide.json", "utf8")) as {
   title: string;
   version: string;
@@ -24,6 +33,8 @@ const g = JSON.parse(readFileSync("guide.json", "utf8")) as {
   scope: string;
   chapters: Chapter[];
 };
+const check = process.argv.includes("--check");
+const pictures = illustrate(g, check);
 function source([file, from, to, word]: Source) {
   return (
     "[`" +
@@ -87,24 +98,51 @@ function block(x: Block): string {
         ([label, n, id], i) => i + 1 + ". [" + label + "](#" + id + ")　" + n,
       )
       .join("\n");
+  if ("panel" in x) {
+    const axes = Object.entries(x.panel[0]);
+    const inputs = axes.reduce<string[][]>(
+      (prev, [, opts]) =>
+        prev.flatMap((selection) =>
+          opts.map((option) => [...selection, option]),
+        ),
+      [[]],
+    );
+    return table([
+      [...axes.map(([label]) => label), "结果", "原因"],
+      ...x.panel[1].flatMap((row, i) =>
+        row.map(([title, result, detail]) => [
+          ...inputs[i],
+          title + " · " + result,
+          detail,
+        ]),
+      ),
+    ]);
+  }
   if ("graph" in x) {
-    const link = (name: string) =>
-      "[" +
-      name +
-      "](#" +
-      x.graph[0].flat().find((n) => n[0] === name)?.[2] +
-      ")";
-    return x.graph[1]
-      .map(([a, b]) => "- " + link(a) + " → " + link(b))
-      .join("\n");
+    const nodes = x.graph[0].flat();
+    const id = (key: string) => "N" + nodes.findIndex(([name]) => name === key);
+    return [
+      "```mermaid",
+      "flowchart LR",
+      ...nodes.map(
+        ([name, label]) =>
+          "  " + id(name) + '["' + label.replaceAll('"', "#quot;") + '"]',
+      ),
+      ...x.graph[1].map(([from, to]) => "  " + id(from) + " --> " + id(to)),
+      "```",
+      "",
+      nodes
+        .map(([, label, chapter]) => "[" + label + "](#" + chapter + ")")
+        .join(" · "),
+    ].join("\n");
   }
   throw Error("未识别的文档块");
 }
 const text =
   [
-    "# Pi DSH Web 使用与实现手册",
+    "# Pi DSH Web 图解手册",
     g.intro,
-    "[项目首页](../README.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)",
+    "[项目首页](../README.md) · [核心差异](../CORE-AUDIT.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)",
     "## 从这里开始",
     "本页包含全部章节，可在 GitHub 直接阅读。运行工作台后也可点击「更多 → 使用文档」。离线版需要先解压 guide.zip，用浏览器打开其中的 index.html。使用不执行脚本的预览器时，请直接读本页。",
     g.version + "　" + g.audience,
@@ -120,11 +158,17 @@ const text =
     ...g.chapters.flatMap((c, i) => [
       '<a id="' + c.id + '"></a>',
       "## " + (i + 1) + ". " + c.title,
-      ...c.blocks.map(block),
+      ...c.blocks.flatMap((item) => {
+        const fig =
+          typeof item === "object" &&
+          "h3" in item &&
+          c.figures?.find((f) => f.heading === item.h3);
+        return fig ? [block(item), pictures.get(fig)] : [block(item)];
+      }),
       "[回到目录](#从这里开始)",
     ]),
   ].join("\n\n") + "\n";
-if (process.argv.includes("--check")) {
+if (check) {
   if (readFileSync("docs/README.md", "utf8").replaceAll("\r\n", "\n") !== text)
     throw Error("文字版与导读不同步，请执行 npm run docs:markdown");
 } else writeFileSync("docs/README.md", text);

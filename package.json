@@ -8,6 +8,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
+    "docs:screens": "npm run build && node test/guide-screens.ts",
+    "docs:build": "node scripts/guide-build.ts",
     "docs:markdown": "node scripts/guide-markdown.ts",
     "docs:check": "node scripts/guide-markdown.ts --check",
     "build": "npm run check && esbuild web/app.ts --bundle --format=esm --target=es2022 --minify --legal-comments=inline --outfile=web/app.js",

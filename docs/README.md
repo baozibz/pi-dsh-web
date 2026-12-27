@@ -1,8 +1,8 @@
-# Pi DSH Web 使用与实现手册
+# Pi DSH Web 图解手册
 
 在工作区写下一个随机编号。跟随它经过浏览器、Pi、文件工具和 SQLite，再看一次审批、一次冲突或一次重启怎样改变结果。
 
-[项目首页](../README.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)
+[项目首页](../README.md) · [核心差异](../CORE-AUDIT.md) · [功能对照](../FEATURES.md) · [离线版 ZIP](guide.zip) · [导读源文件](../guide.json)
 
 ## 从这里开始
 
@@ -98,10 +98,20 @@ npm start
 
 下图的箭头表示调用或传输方向。终端输入使用单独的双向连接，避免混入模型消息。
 
-- [浏览器](#browser) → [HTTP](#access)
-- [浏览器](#browser) → [WebSocket](#terminal)
-- [HTTP](#access) → [Pi Agent](#engine)
-- [WebSocket](#terminal) → [PTY](#terminal)
+```mermaid
+flowchart LR
+  N0["页面"]
+  N1["请求"]
+  N2["终端"]
+  N3["工具"]
+  N4["Shell"]
+  N0 --> N1
+  N0 --> N2
+  N1 --> N3
+  N2 --> N4
+```
+
+[页面](#browser) · [请求](#access) · [终端](#terminal) · [工具](#engine) · [Shell](#terminal)
 
 源码见 [`server/main.ts#L581–592`](https://github.com/baozibz/pi-dsh-web/blob/8fae72f5fa33e70906b1fa54c13c63d8710b7e8a/server/main.ts#L581-L592) · `const server = createServer`
 
