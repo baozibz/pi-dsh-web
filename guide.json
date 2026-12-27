@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · bf23c7b",
+  "version": "0.1.0 · 9f0e32b",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "bf23c7b46d2b6bedee66fa65b7824eff600f4eb4",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4",
+  "revision": "9f0e32bc93991d3426ba8f2f8f376da7e459fc95",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 bf23c7b，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
+  "scope": "本书对应 Pi DSH Web 的 9f0e32b，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
   "picks": [
     [
       "读出第一个编号",
@@ -328,8 +328,8 @@
         {
           "source": [
             "server/main.ts",
-            581,
-            592,
+            591,
+            602,
             "const server = createServer"
           ]
         },
@@ -468,8 +468,8 @@
         {
           "source": [
             "server/main.ts",
-            668,
-            670,
+            678,
+            680,
             "process.env.PI_TOKEN ? \"\""
           ]
         },
@@ -485,8 +485,8 @@
               "页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。",
               [
                 "web/app.ts",
-                3761,
-                3766,
+                4042,
+                4047,
                 "const launchToken ="
               ]
             ],
@@ -496,8 +496,8 @@
               "服务校验启动令牌，成功后返回该设备独立的 Cookie。",
               [
                 "server/main.ts",
-                626,
-                630,
+                636,
+                640,
                 "if (path === \"/api/login\")"
               ]
             ],
@@ -610,8 +610,8 @@
         {
           "source": [
             "web/app.ts",
-            3099,
-            3104,
+            3380,
+            3385,
             "if (act === \"setModel\")"
           ]
         },
@@ -736,8 +736,8 @@
         {
           "source": [
             "web/app.ts",
-            2397,
-            2410,
+            2467,
+            2480,
             "async function send("
           ]
         },
@@ -809,8 +809,8 @@
               "首条消息发出前取得新的会话 ID。",
               [
                 "web/app.ts",
-                2430,
-                2437,
+                2500,
+                2507,
                 "const session = await api(\"new\""
               ]
             ],
@@ -820,8 +820,8 @@
               "空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。",
               [
                 "server/main.ts",
-                317,
-                323,
+                327,
+                333,
                 "if (engine.active.has(id))"
               ]
             ],
@@ -831,8 +831,8 @@
               "把思考和正文增量区分为两个键。",
               [
                 "server/engine.ts",
-                1252,
-                1260,
+                1280,
+                1288,
                 "e.type === \"message_update\""
               ]
             ],
@@ -842,8 +842,8 @@
               "只处理当前会话的消息，结束后重新请求历史。",
               [
                 "web/app.ts",
-                1240,
-                1256,
+                1310,
+                1326,
                 "if (ev === \"message\")"
               ]
             ]
@@ -887,8 +887,8 @@
         {
           "source": [
             "web/app.ts",
-            1226,
-            1238,
+            1296,
+            1308,
             "if (data.sid !== sid) return"
           ]
         },
@@ -899,8 +899,8 @@
         {
           "source": [
             "server/engine.ts",
-            1143,
-            1158,
+            1168,
+            1183,
             "const running = this.active.get(id)"
           ]
         },
@@ -908,8 +908,8 @@
         {
           "source": [
             "server/engine.ts",
-            1152,
-            1159,
+            1177,
+            1184,
             "if (input.steer)"
           ]
         },
@@ -920,8 +920,8 @@
         {
           "source": [
             "web/app.ts",
-            1259,
-            1264,
+            1329,
+            1334,
             "source.onopen ="
           ]
         },
@@ -1046,8 +1046,8 @@
         {
           "source": [
             "server/main.ts",
-            325,
-            331,
+            335,
+            341,
             "case \"answer\":"
           ]
         },
@@ -1058,8 +1058,8 @@
         {
           "source": [
             "server/main.ts",
-            599,
-            612,
+            609,
+            622,
             "path === \"/api/events\""
           ]
         },
@@ -1105,8 +1105,8 @@
         {
           "source": [
             "server/main.ts",
-            386,
-            397,
+            396,
+            407,
             "case \"jobs\":"
           ]
         }
@@ -1156,8 +1156,8 @@
         {
           "source": [
             "server/engine.ts",
-            83,
-            95,
+            89,
+            101,
             "function safeHistory"
           ]
         },
@@ -1169,8 +1169,8 @@
               "根据会话、模型和权限建立本轮工具表。",
               [
                 "server/engine.ts",
-                1230,
-                1236,
+                1258,
+                1264,
                 "const tools = await this.tools"
               ]
             ],
@@ -1191,8 +1191,8 @@
               "read 接受相对路径，按行号和行数截取文本。",
               [
                 "server/engine.ts",
-                473,
-                484,
+                479,
+                490,
                 "Read a UTF-8 workspace"
               ]
             ],
@@ -1202,8 +1202,8 @@
               "保存已结束消息，另发消息事件给客户端。",
               [
                 "server/engine.ts",
-                1276,
-                1280,
+                1304,
+                1308,
                 "this.db.append(id, record)"
               ]
             ]
@@ -1254,16 +1254,16 @@
         {
           "source": [
             "server/engine.ts",
-            482,
-            492,
+            488,
+            498,
             "const start = Math.max(0, offset"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            74,
-            78,
+            80,
+            84,
             "JSON.stringify(data ??"
           ]
         },
@@ -1303,16 +1303,16 @@
         {
           "source": [
             "server/engine.ts",
-            1237,
-            1245,
+            1265,
+            1273,
             "finishTurn:"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            121,
-            128,
+            127,
+            134,
             "status: \"interrupted\""
           ]
         },
@@ -1522,16 +1522,16 @@
         {
           "source": [
             "server/engine.ts",
-            454,
-            459,
+            460,
+            465,
             "if (s.permission === \"ask\")"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            657,
-            665,
+            682,
+            690,
             "if (s.permission !== \"full\")"
           ]
         },
@@ -1543,24 +1543,24 @@
         {
           "source": [
             "server/main.ts",
-            245,
-            250,
+            255,
+            260,
             "[\"model\", \"permission\", \"mode\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            956,
-            965,
+            981,
+            990,
             "s.profile === \"chat\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1046,
-            1059,
+            1071,
+            1084,
             "\"batch_read\""
           ]
         },
@@ -1571,16 +1571,16 @@
         {
           "source": [
             "web/app.ts",
-            2816,
-            2832,
+            3145,
+            3161,
             "act === \"executePlan\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            451,
-            460,
+            457,
+            466,
             "const readOnly ="
           ]
         },
@@ -1618,8 +1618,8 @@
         {
           "source": [
             "server/engine.ts",
-            630,
-            642,
+            655,
+            667,
             "Replace one unique exact string"
           ]
         },
@@ -1690,16 +1690,16 @@
         {
           "source": [
             "server/engine.ts",
-            330,
-            342,
+            336,
+            348,
             "const timer = setTimeout(cancel, 300000)"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            325,
-            330,
+            335,
+            340,
             "case \"answer\":"
           ]
         },
@@ -1733,8 +1733,8 @@
               "ask 权限等待确认，取消时不得进入文件写入。",
               [
                 "server/engine.ts",
-                452,
-                461,
+                458,
+                467,
                 "const save = async"
               ]
             ],
@@ -1788,8 +1788,8 @@
         {
           "source": [
             "server/main.ts",
-            376,
-            381,
+            386,
+            391,
             "case \"save\":"
           ]
         },
@@ -1799,8 +1799,8 @@
         {
           "source": [
             "test/guide-screens.ts",
-            199,
-            219,
+            201,
+            221,
             "assert.equal(readFileSync(path, \"utf8\"), \"PI-7284"
           ]
         },
@@ -1811,8 +1811,8 @@
         {
           "source": [
             "server/main.ts",
-            331,
-            342,
+            341,
+            352,
             "case \"undo\":"
           ]
         },
@@ -1834,16 +1834,16 @@
         {
           "source": [
             "web/app.ts",
-            2310,
-            2323,
+            2380,
+            2393,
             "async function reference"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            464,
-            471,
+            470,
+            477,
             "Show a workspace deliverable"
           ]
         },
@@ -1943,8 +1943,8 @@
         {
           "source": [
             "server/engine.ts",
-            1223,
-            1231,
+            1251,
+            1259,
             "const history = safeHistory"
           ]
         },
@@ -1954,24 +1954,24 @@
         {
           "source": [
             "server/main.ts",
-            266,
-            275,
+            276,
+            285,
             "case \"fork\":"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            277,
-            292,
+            287,
+            302,
             "case \"truncate\":"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1318,
-            1338,
+            1346,
+            1366,
             "async compact("
           ]
         },
@@ -2004,16 +2004,16 @@
         {
           "source": [
             "server/engine.ts",
-            1246,
-            1255,
+            1274,
+            1283,
             "const starts = new Map"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            943,
-            957,
+            1013,
+            1027,
             "function trajectory"
           ]
         }
@@ -2031,7 +2031,7 @@
     {
       "group": "执行机制",
       "id": "team",
-      "title": "主会话如何把任务交给另一个模型？",
+      "title": "如何委派子会话，让多个成员共用一张任务板？",
       "blocks": [
         "先决定谁来看结果。你想自己比对两个模型的答案，可以手动新建只读子会话。你希望主模型接着处理子会话发回的检查结果，可以让它用 subagent 委派。普通独立委派可以指定模型，没指定时先查子会话模型设置，再回落到父模型。",
         {
@@ -2066,8 +2066,8 @@
         {
           "source": [
             "server/engine.ts",
-            345,
-            363,
+            351,
+            369,
             "  childSession("
           ]
         },
@@ -2104,8 +2104,8 @@
         {
           "source": [
             "test/app.test.ts",
-            388,
-            401,
+            636,
+            649,
             "async fork returns"
           ]
         },
@@ -2171,8 +2171,8 @@
         {
           "source": [
             "server/engine.ts",
-            1315,
-            1317,
+            1343,
+            1345,
             "setImmediate(() => this.notifyOwner(id))"
           ]
         },
@@ -2192,66 +2192,362 @@
         {
           "source": [
             "server/engine.ts",
-            422,
-            446,
+            428,
+            452,
             "async workflow("
           ]
         },
         {
-          "h3": "为什么第二项任务显示被依赖阻塞？"
+          "h3": "三个任务，为什么第三个还不能认领？"
         },
-        "打开「子会话与工作流」并开启团队协作。在共享任务板添加 A，设为进行中。再添加 B，在「前置任务」中选 A，状态保持待处理。保存后就能复现图中的阻塞。",
-        "服务把任务板存在主会话上。写入 B 时，`writeItem` 从 B 的前置项逐个往上找，遇到自己就拒绝循环依赖。只要 B 处于进行中或已完成，整条前置链都必须完成。反过来，想把 A 改回进行中，也要先把相关下游任务退回待处理。",
-        "任务板保存在根会话。任务可分配给根会话或它的子会话，每项任务可依赖一项前置任务。单独更改任务状态不会隐式启动模型。下面的结果来自依赖规则。",
+        "假设你要更新一份交付报告。甲先核对 note.txt 的编号，乙确认报告格式，丙拿到两项结果后再写报告。打开右上角「子会话与工作流」，点「开启团队协作」。已有团队的入口叫「共享任务板」。也可以在输入框发送 /team 打开子会话菜单。",
         {
           "table": [
             [
-              "操作",
-              "判定"
+              "操作顺序",
+              "填写的内容",
+              "保存后观察哪里"
             ],
             [
-              "安排 B 依赖 A，A 未完成，启动 B",
-              "拒绝，前置任务仍在进行"
+              "1 · 添加任务",
+              "标题填「核对 note.txt 当前编号」，写入范围填 reports。保存后点「认领」。",
+              "第一张卡片变为进行中，负责人显示主会话。"
             ],
             [
-              "让 A 依赖已经依赖 A 的 B",
-              "拒绝循环依赖"
+              "2 · 再添加任务",
+              "标题填「确认报告格式」。这一步只读，范围留空。",
+              "第二项无需等待，可以认领。"
             ],
             [
-              "先完成 A，再启动 B",
-              "允许"
+              "3 · 把两份结果汇总",
+              "标题填「更新报告中的编号」，范围填 reports/status.md。在前置任务中勾选前两项。",
+              "卡片显示等待的两个标题，暂时没有认领按钮。"
             ],
             [
-              "B 仍在执行时将 A 重置为未完成",
-              "要求先重置下游任务"
+              "4 · 交付",
+              "核对编号后点「完成」。认领并完成第二项，再回来看第三项。",
+              "前置进度依次为 0 / 2、1 / 2、2 / 2。第三项现在可以认领。"
+            ]
+          ]
+        },
+        "点击「被阻塞」只看还在等待的任务。要一边聊天一边追踪进度，打开工作区面板的「会话」页，展开「共享任务」中的一项即可查看说明、负责人和版本。关闭协作需要确认，原有记录保留。已在执行的子会话仍会继续，后续访问任务板时服务会再次检查开关。",
+        {
+          "source": [
+            "web/app.ts",
+            434,
+            461,
+            "function teamActivity()"
+          ]
+        },
+        {
+          "source": [
+            "web/app.ts",
+            2586,
+            2615,
+            "function renderBoard()"
+          ]
+        },
+        {
+          "h3": "就绪、指派与执行分别发生在什么时候？"
+        },
+        "任务板保存分工，模型在收到消息后才开始新一轮。给 reader 指派任务时，卡片立即显示「进行中」。如果 reader 已经空闲，还要让主模型用 send_message 通知它，或打开该子会话继续提问。等待工具 wait_agent 收到的是成员的报告，单独改卡片状态不会结束等待。",
+        "在网页上，点「认领」代表主会话接手。希望成员自己选任务时，可以发给主模型下面这段话。请把 reader 换成 list_agents 中实际存在的成员名。子会话只能读工作区文件，可以在板上回报进度。需要改文件的步骤仍由有写入权限的主会话执行。",
+        {
+          "code": [
+            "给主模型的示例",
+            "请用 send_message 通知 reader，先用 team_task_list 查找已就绪的「确认报告格式」，再用 team_task_get 读取最新版本。认领后检查格式，完成时更新任务并向我报告。若任务已被别人认领，请不要改派。请等待它的报告。"
+          ]
+        },
+        {
+          "table": [
+            [
+              "动作",
+              "谁能做",
+              "保存后的变化"
+            ],
+            [
+              "claim · 认领",
+              "团队成员",
+              "前置全部完成且无人占用时进入进行中，调用者成为负责人。"
+            ],
+            [
+              "release · 释放",
+              "负责人或主会话",
+              "进行中回到待处理，清空负责人。"
+            ],
+            [
+              "complete · 完成",
+              "负责人或主会话",
+              "只有进行中能完成，保留负责人。"
+            ],
+            [
+              "reopen · 重开",
+              "负责人或主会话",
+              "已完成回到待处理，清空负责人。"
+            ],
+            [
+              "reassign · 指派或改派",
+              "主会话",
+              "指定成员时进入进行中。省略 owner 会退回待处理。"
+            ],
+            [
+              "edit · 修改说明",
+              "负责人或主会话",
+              "修改标题、说明或写入范围，保留未提供的字段。"
+            ],
+            [
+              "set_dependencies · 替换前置列表",
+              "负责人或主会话",
+              "blocked_by 是完整列表，传空数组即可解除全部依赖。"
+            ],
+            [
+              "delete · 删除",
+              "负责人或主会话",
+              "先解除下游依赖。删除后列表隐藏，按原 ID 仍可查到 deleted 记录。"
             ]
           ]
         },
         {
           "source": [
             "server/team.ts",
-            26,
-            40,
-            "let cursor = dependency"
+            146,
+            185,
+            "function transition("
           ]
         },
+        {
+          "h3": "为什么两个成员不能同时领到同一项？"
+        },
+        "先看版本，再看当前条件。丙打开卡片时拿到 v1。有人改了这张卡片的说明，它就变成 v2。此时丙提交 v1 会被拒绝。另一方面，即使没人改卡片，前置任务被重开也会影响丙能否认领。下面假设丙的任务一直处于未分配、待处理状态。切换条件，看看拿着 v1 点击认领会发生什么。",
+        {
+          "panel": [
+            {
+              "提交前发生的事": [
+                "本项仍是 v1",
+                "别人已编辑到 v2"
+              ],
+              "前置进度": [
+                "只完成一项",
+                "两项都完成"
+              ]
+            },
+            [
+              [
+                [
+                  "v1",
+                  "仍被阻塞",
+                  "版本相同，但另一个前置任务还没完成。"
+                ]
+              ],
+              [
+                [
+                  "v1",
+                  "认领成功",
+                  "写入负责人，状态改为进行中，本项升到 v2。"
+                ]
+              ],
+              [
+                [
+                  "v1",
+                  "版本冲突",
+                  "先重新读取 v2。此时还要等另一个前置任务。"
+                ]
+              ],
+              [
+                [
+                  "v1",
+                  "版本冲突",
+                  "即使两项都完成，也要先核对 v2 的要求，再用新版本认领。"
+                ]
+              ]
+            ]
+          ]
+        },
+        "网页编辑器保留打开时的版本号。保存被拒绝时，先复制要保留的草稿，再点「重新读取最新版本」，对照新内容重新编辑。该按钮会用服务端的内容替换表单。模型遇到同样的冲突时要重新调用 team_task_get，不能盲目把版本加一。",
+        "同一个 Node 服务处理一次修改时，先从 SQLite 读取主会话，核对当前版本、调用者、任务状态和依赖，再把新任务数组写回。检查到保存之间没有异步等待。两位成员同时带着 v1 认领，第一份提交写出 v2，第二份读取到 v2 就会失败。该保证适用于本项目的单服务实例，多进程共享同一数据库没有额外的分布式并发控制。",
+        {
+          "source": [
+            "server/team.ts",
+            136,
+            145,
+            "function forUpdate("
+          ]
+        },
+        {
+          "source": [
+            "server/team.ts",
+            206,
+            234,
+            "function openBoard("
+          ]
+        },
+        {
+          "source": [
+            "test/app.test.ts",
+            328,
+            343,
+            "const races = await Promise.allSettled"
+          ]
+        },
+        {
+          "h3": "为什么完成前置任务后，第三张卡片版本没变？"
+        },
+        "数据库只存卡片内容和前置任务 ID。是否就绪、还在等谁、与谁的写入范围重叠，都由 inspectBoard 按最新任务表计算。前置完成只修改它自己的版本。若已认领后再重开前置，系统保留下游当前状态，也不会中止正在运行的模型。需要暂停时请主动协调，必要时先释放下游任务。",
+        "改依赖时，服务从新增的前置列表开始，沿每一条分支向上找。能走回自己就会形成环。两条分支可以共同依赖同一个上游任务，但同一张卡片不能两次填写同一个直接前置。已删除或不属于本团队的任务不能当作前置。",
+        {
+          "source": [
+            "server/team.ts",
+            105,
+            131,
+            "function validate(board:"
+          ]
+        },
+        {
+          "source": [
+            "shared/board.ts",
+            22,
+            47,
+            "export function inspectBoard("
+          ]
+        },
+        {
+          "h3": "范围重叠时要不要停下来？"
+        },
+        "写入范围记录预计要改的相对路径，每行一项。例如第一张卡写 reports，第三张卡写 reports/status.md，两者可能改到同一文件。前一项正在进行时，第三张卡出现红字。若双方确实会改同一文件，可把先写的任务设为前置，或拆开输出目录。提示本身不会加锁，也不会为只读子会话开放写权限。",
+        {
+          "table": [
+            [
+              "填写内容",
+              "识别结果"
+            ],
+            [
+              "./reports/ 和 reports",
+              "去掉开头的 ./ 和末尾斜杠，去重后只保留 reports。"
+            ],
+            [
+              "reports 与 reports-v2",
+              "按完整路径段比较，两个目录没有包含关系。"
+            ],
+            [
+              "reports 与 reports/status.md",
+              "前者包含后者。只有其他任务正在进行时才会提示，已完成的任务不再提示。"
+            ],
+            [
+              "绝对路径、盘符、.. 或连续斜杠",
+              "保存失败。路径只表达协作意图，服务不会因此创建目录或扫描文件。"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "server/team.ts",
+            87,
+            102,
+            "function scopes("
+          ]
+        },
+        {
+          "h3": "网页和模型怎样使用同一张任务板？"
+        },
+        "标准预设开启团队协作后，Pi 会把四个工具的参数说明发给模型。浏览器通过同名 HTTP 接口进入同一个 teamTask 函数。HTTP 请求体额外携带当前会话 id。模型工具从执行上下文取得调用者，不能在参数里指定自己是主会话。新开团队后若模型正在回答，下一轮会按最新开关装配工具。",
+        {
+          "table": [
+            [
+              "工具或 POST 接口",
+              "必填字段",
+              "读取或写入的内容"
+            ],
+            [
+              "team_task_create",
+              "subject、description",
+              "创建未分配的 v1。可附带 blocked_by 和 write_scopes。"
+            ],
+            [
+              "team_task_list",
+              "无",
+              "可按 status、ready、owner 或 unowned 筛选。owner 与 unowned 不能同时用。每页默认 50 项，上限 100 项，长结果可能提前分页。"
+            ],
+            [
+              "team_task_get",
+              "task_id",
+              "返回当前 revision、ready、blockedBy、writeScopes 和 writeScopeWarnings。"
+            ],
+            [
+              "team_task_update",
+              "task_id、expected_revision、action",
+              "按动作更新，成功后返回新版本。owner 填 lead 或 list_agents 返回的名字。"
+            ]
+          ]
+        },
+        {
+          "code": [
+            "模型工具参数示例 · 按步骤调用，每次读取上一步返回值",
+            "team_task_create  {\"subject\":\"核对编号\",\"description\":\"核对 note.txt 与报告里的编号\"}\nteam_task_list    {\"ready\":true,\"unowned\":true,\"limit\":10}\nteam_task_get     {\"task_id\":\"替换成真实任务 ID\"}\nteam_task_update  {\"task_id\":\"替换成真实任务 ID\",\"expected_revision\":1,\"action\":\"claim\"}\n核对文件和报告，满足验收条件后再完成。\nteam_task_update  {\"task_id\":\"替换成真实任务 ID\",\"expected_revision\":2,\"action\":\"complete\"}"
+          ]
+        },
+        "拿到 nextCursor 后，把它作为下一次列表请求的 cursor，保留原来的筛选条件。若列表内容在翻页期间变化，偏移量可能移动，认领前应再次读取任务。每个团队最多保留 256 项未删除任务，已完成也占名额。每张卡的前置项和写入范围分别最多 128 项。",
+        "旧对话中的 team_tasks 仍能读列表。主会话的 team_assign 和网页编辑接口 /api/board 更新已有项时必须传入 id 和 revision。编辑表单一次提交说明、范围和全部依赖，只增加一个版本。旧数据中的单项 dependency 在读取时变为 blockedBy 数组，起始版本为 1，下次成功保存任务板时才写回新格式。",
+        {
+          "source": [
+            "server/engine.ts",
+            592,
+            607,
+            "...teamTools.map("
+          ]
+        },
+        {
+          "source": [
+            "server/main.ts",
+            189,
+            195,
+            "case \"team_task_create\":"
+          ]
+        },
+        {
+          "source": [
+            "server/team.ts",
+            301,
+            319,
+            "const filtered = board.filter("
+          ]
+        },
+        {
+          "source": [
+            "shared/board.ts",
+            4,
+            19,
+            "export function boardItems("
+          ]
+        },
+        {
+          "source": [
+            "web/app.ts",
+            2773,
+            2793,
+            "await api(\"board\","
+          ]
+        },
+        {
+          "h3": "任务板和会话目标有什么区别？"
+        },
+        "完成一张卡只会更新分工和依赖。要让同一会话连续执行多轮，可以单独设置目标。",
         "会话目标可自动推进一至五轮。每轮结束都重新检查目标、暂停标记、取消状态、模式、父子关系和步数。暂停目标可阻止下一轮，正在执行的请求需要用停止按钮中断。",
         {
           "source": [
             "server/engine.ts",
-            1284,
-            1299,
+            1312,
+            1327,
             "for (let round = 1"
           ]
         }
       ],
       "figures": [
         {
-          "heading": "为什么第二项任务显示被依赖阻塞？",
+          "heading": "三个任务，为什么第三个还不能认领？",
           "image": "team",
-          "alt": "共享任务板里，核对编号还在进行，更新报告一项被依赖阻塞",
-          "caption": "先完成「核对 note.txt 当前编号」，才能把「更新报告中的编号」改成进行中。新增成员和添加任务是两个独立操作。",
-          "width": 540
+          "alt": "核对编号正在进行，确认格式可以认领，更新报告在等这两件事，同时提示 reports 目录重叠",
+          "caption": "核对编号已从 v1 变成 v2。第三项仍为 v1，前置进度为 0 / 2。红字提示两人可能改到同一份报告。",
+          "width": 640
         }
       ]
     },
@@ -2272,8 +2568,8 @@
         {
           "source": [
             "web/app.ts",
-            1935,
-            1952,
+            2005,
+            2022,
             "async function terminal("
           ]
         },
@@ -2342,8 +2638,8 @@
         {
           "source": [
             "server/main.ts",
-            388,
-            397,
+            398,
+            407,
             "case \"job\":"
           ]
         },
@@ -2584,8 +2880,8 @@
         {
           "source": [
             "web/app.ts",
-            2102,
-            2110,
+            2172,
+            2180,
             "expand.hidden = lines.length"
           ]
         },
@@ -2599,8 +2895,8 @@
         {
           "source": [
             "server/engine.ts",
-            131,
-            153,
+            137,
+            159,
             "  notifyOwner("
           ]
         },
@@ -2622,8 +2918,8 @@
         {
           "source": [
             "web/app.ts",
-            2050,
-            2066,
+            2120,
+            2136,
             "async function renderJobs"
           ]
         },
@@ -2642,8 +2938,8 @@
         {
           "source": [
             "web/app.ts",
-            2055,
-            2059,
+            2125,
+            2129,
             "if (owner !== jobsOwner())"
           ]
         },
@@ -2678,8 +2974,8 @@
         {
           "source": [
             "server/main.ts",
-            657,
-            661,
+            667,
+            671,
             "engine.tick()"
           ]
         },
@@ -2707,8 +3003,8 @@
         {
           "source": [
             "test/app.test.ts",
-            635,
-            647,
+            883,
+            895,
             "RRULE respects timezone"
           ]
         },
@@ -2742,16 +3038,16 @@
         {
           "source": [
             "server/engine.ts",
-            242,
-            261,
+            248,
+            267,
             "if (t.target === \"this_session\")"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1641,
-            1659,
+            1711,
+            1729,
             "function taskDialog("
           ]
         },
@@ -2759,8 +3055,8 @@
         {
           "source": [
             "server/engine.ts",
-            267,
-            287,
+            273,
+            293,
             "async runTask"
           ]
         },
@@ -2860,8 +3156,8 @@
         {
           "source": [
             "server/engine.ts",
-            321,
-            325,
+            327,
+            331,
             "  tick() {"
           ]
         },
@@ -2883,8 +3179,8 @@
         {
           "source": [
             "test/guide-screens.ts",
-            281,
-            287,
+            274,
+            280,
             "assert.equal(await records.count()"
           ]
         },
@@ -2892,24 +3188,24 @@
         {
           "source": [
             "server/engine.ts",
-            1139,
-            1144,
+            1164,
+            1169,
             "if ((scheduled || jobWake)"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            304,
-            317,
+            310,
+            323,
             "task.receipts ="
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            703,
-            721,
+            951,
+            969,
             "automatic due delivery"
           ]
         },
@@ -2920,8 +3216,8 @@
         {
           "source": [
             "server/engine.ts",
-            314,
             320,
+            326,
             "task.error = e.message"
           ]
         }
@@ -2989,8 +3285,8 @@
         {
           "source": [
             "server/engine.ts",
-            543,
-            552,
+            549,
+            558,
             "Read a workspace skill"
           ]
         },
@@ -3034,8 +3330,8 @@
         {
           "source": [
             "server/engine.ts",
-            1093,
-            1111,
+            1118,
+            1136,
             "const name = \"mcp__"
           ]
         },
@@ -3091,8 +3387,8 @@
         {
           "source": [
             "server/engine.ts",
-            1106,
-            1115,
+            1131,
+            1140,
             "const result = await conn.call"
           ]
         },
@@ -3103,8 +3399,8 @@
         {
           "source": [
             "server/engine.ts",
-            924,
-            943,
+            949,
+            968,
             "const endpoint = settings.searchUrl"
           ]
         },
@@ -3259,11 +3555,11 @@
         {
           "code": [
             "PowerShell · 逐级核验",
-            "npm run build\nnpm test\n$env:TEST_MODEL = \"qwen2.5:7b\"\nnpm run real\n$env:TEST_MODEL = \"qwen3:8b\"\nnpm run real\nnpm run smoke\nnpm run verify-write\nnpm run verify-jobs\n# 已在本机配置 Codex 时\nnpm run verify-codex\nnpm run verify-codex-job"
+            "npm run build\nnpm test\n$env:TEST_MODEL = \"qwen2.5:7b\"\nnpm run real\n$env:TEST_MODEL = \"qwen3:8b\"\nnpm run real\nnpm run smoke\nnpm run verify-write\nnpm run verify-jobs\nnpm run verify-team\n# 已在本机配置 Codex 时\nnpm run verify-codex\nnpm run verify-codex-job\nnpm run verify-codex-team"
           ]
         },
         {
-          "verified": "Windows 上的 30 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
+          "verified": "Windows 上的 33 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
         },
         {
           "h3": "模型调用了 read，为什么回答为空？"
@@ -3272,16 +3568,16 @@
         {
           "source": [
             "server/engine.ts",
-            473,
-            492,
+            479,
+            498,
             "Read a UTF-8 workspace"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            148,
-            159,
+            149,
+            160,
             "a model supplying explicit zero"
           ]
         },
@@ -3309,16 +3605,16 @@
         {
           "source": [
             "test/app.test.ts",
-            533,
-            544,
+            781,
+            792,
             "restart keeps session history"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            550,
-            560,
+            798,
+            808,
             "MCP stdio discovery"
           ]
         },
@@ -3353,6 +3649,44 @@
             54,
             67,
             "const jobId ="
+          ]
+        },
+        {
+          "h3": "怎样复验多人认领与版本冲突？"
+        },
+        "npm test 用本机 HTTP 夹具启动直属子会话，让主会话和子会话同时提交同一版本，要求一次成功、一次冲突。另一项测试写入旧格式数据库，重启后完成前置任务，再重启一次检查下游是否就绪。",
+        {
+          "source": [
+            "test/app.test.ts",
+            226,
+            252,
+            "test(\"legacy single dependencies"
+          ]
+        },
+        "npm run verify-team 在 Edge 中建立三个任务，验证多项前置、范围提醒、筛选、指派和删除。打开编辑页后另一个客户端先保存，浏览器必须拒绝旧版本并保留输入。脚本还会切换到 390 像素视口，核对会话侧栏、关闭和重新开启协作。",
+        {
+          "source": [
+            "test/team-browser.ts",
+            57,
+            73,
+            "await page.locator(\"#formError\")"
+          ]
+        },
+        "npm run verify-codex-team 需要本地已登录的 Codex 和 PI_CODEX_MODEL，会消耗模型额度。脚本只把随机编号放进任务说明，提示中没有答案。实测 gpt-6.3-astra 先列出任务、按 ID 读取，再认领、完成。校验了最终回复中的编号、主会话负责人、completed 状态和 v3。用户界面截图独立生成。",
+        {
+          "source": [
+            "test/real-team.ts",
+            18,
+            37,
+            "const code = \"TEAM-\""
+          ]
+        },
+        {
+          "links": [
+            [
+              "返回团队任务板",
+              "#team"
+            ]
           ]
         }
       ]
@@ -3631,8 +3965,8 @@
         {
           "source": [
             "server/engine.ts",
-            1137,
-            1152,
+            1162,
+            1177,
             "async run(id:"
           ]
         },
@@ -3655,8 +3989,8 @@
               "工具名称、参数形状和必填字段决定模型能发出什么请求。",
               [
                 "server/engine.ts",
-                48,
-                65,
+                54,
+                71,
                 "function tool("
               ]
             ],
@@ -3666,8 +4000,8 @@
               "通用适配器把普通返回值序列化，过长时截断。",
               [
                 "server/engine.ts",
-                67,
-                79,
+                73,
+                85,
                 "const data = await fn"
               ]
             ],
@@ -3677,8 +4011,8 @@
               "页面从工具消息读取名字、错误标记和正文。",
               [
                 "web/app.ts",
-                839,
-                848,
+                909,
+                918,
                 "if (m.role === \"toolResult\")"
               ]
             ]
@@ -3719,8 +4053,8 @@
             ],
             [
               "团队共享任务",
-              "writeItem 在主会话内检查负责人和前置链",
-              "一项任务只能指定一项直接依赖。上游的多项依赖、并发版本检查和写入范围没有完整移植。"
+              "teamTask 处理四个工具和八个动作，inspectBoard 计算就绪和重叠",
+              "支持多项前置、版本检查和范围提示。成员限主会话及其直属子会话，使用 SQLite 会话快照，未重放上游的完整事件日志。"
             ],
             [
               "Office 处理",

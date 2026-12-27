@@ -8,9 +8,9 @@
 
 本页包含全部章节，可在 GitHub 直接阅读。运行工作台后也可点击「更多 → 使用文档」。离线版需要先解压 guide.zip，用浏览器打开其中的 index.html。使用不执行脚本的预览器时，请直接读本页。
 
-0.1.0 · bf23c7b　第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。
+0.1.0 · 9f0e32b　第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。
 
-本书对应 Pi DSH Web 的 bf23c7b，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。
+本书对应 Pi DSH Web 的 9f0e32b，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。
 
 | 章节 | 主题 | 页面 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 | 8 | 执行机制 | [切换模式究竟改变了什么？](#profiles) |
 | 9 | 执行机制 | [文件何时真正被改动？](#files) |
 | 10 | 执行机制 | [搜索、回退和压缩分别保留了什么？](#history) |
-| 11 | 执行机制 | [主会话如何把任务交给另一个模型？](#team) |
+| 11 | 执行机制 | [如何委派子会话，让多个成员共用一张任务板？](#team) |
 | 12 | 执行机制 | [终端、后台任务和会话有什么关系？](#terminal) |
 | 13 | 执行机制 | [自动化任务怎样避免重复启动？](#automation) |
 | 14 | 执行机制 | [哪些扩展会运行本机程序？](#extensions) |
@@ -88,9 +88,9 @@
 
 配图固定使用同一个编号，方便逐行对照。验证真实模型时，`test/harness.ts` 每次写入一个新编号。`test/real.ts` 从磁盘取出预期值，分别核对工具消息、最后的回答和用量。
 
-源码见 [`test/harness.ts#L22–25`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/harness.ts#L22-L25) · `PI-" + randomUUID`
+源码见 [`test/harness.ts#L22–25`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/harness.ts#L22-L25) · `PI-" + randomUUID`
 
-源码见 [`test/real.ts#L36–48`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/real.ts#L36-L48) · `assert.equal(h.session.status`
+源码见 [`test/real.ts#L36–48`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real.ts#L36-L48) · `assert.equal(h.session.status`
 
 [真实模型的验证方法](#checks)
 
@@ -136,13 +136,13 @@ Invoke-RestMethod http://127.0.0.1:8787/healthz
 
 `npm start` 先运行 `prestart`。TypeScript 编译器先检查类型，esbuild 再从 `web/app.ts` 打包出浏览器能执行的 `web/app.js`。Node 直接运行 `server/main.ts`。改过前端源码时记得重新构建，改过服务端代码或环境变量时需要重启服务。
 
-源码见 [`package.json#L13–21`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/package.json#L13-L21) · `"build":`
+源码见 [`package.json#L13–21`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/package.json#L13-L21) · `"build":`
 
-源码见 [`tsconfig.json#L13–18`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/tsconfig.json#L13-L18) · `erasableSyntaxOnly`
+源码见 [`tsconfig.json#L13–18`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/tsconfig.json#L13-L18) · `erasableSyntaxOnly`
 
 服务先确定工作区根目录和数据目录，建立 SQLite 表，再加载模型并创建 Engine。Engine 持有运行中的会话和审批请求。页面刷新只会重新连接这个进程。重启进程会重建这些内存对象。
 
-源码见 [`server/main.ts#L33–43`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L33-L43) · `const db = new Store`
+源码见 [`server/main.ts#L33–43`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L33-L43) · `const db = new Store`
 
 ### 同一个网页里的三条通信路径
 
@@ -167,7 +167,7 @@ flowchart LR
 
 [浏览器](#browser) · [HTTP 请求](#http) · [订阅事件](#browser) · [终端按键](#terminal) · [会话与工具](#engine) · [SSE 连接](#browser) · [终端进程](#terminal)
 
-源码见 [`server/main.ts#L581–592`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L581-L592) · `const server = createServer`
+源码见 [`server/main.ts#L591–602`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L591-L602) · `const server = createServer`
 
 | 组成 | 入口 | 责任 |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ flowchart LR
 
 把 `.data` 放在工作区外。服务会检查两个目录的关系，避免在工作区内直接浏览会话数据库。
 
-源码见 [`server/store.ts#L56–61`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L56-L61) · `check(!inside(this.root, this.data)`
+源码见 [`server/store.ts#L56–61`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L56-L61) · `check(!inside(this.root, this.data)`
 
 > **注意**　tsconfig 开启 strict 和 noImplicitAny，单独关闭了 strictNullChecks 与 useUnknownInCatchVariables。对象在 API 边界仍需要运行时校验。
 
@@ -212,9 +212,9 @@ flowchart LR
 
 启动脚本读取本项目的 `.env`。已经在进程环境设置的同名变量优先。Node 读取 `.env` 不会替另一个 PowerShell 窗口设置变量。
 
-源码见 [`server/main.ts#L46–52`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L46-L52) · `const token = process.env.PI_TOKEN`
+源码见 [`server/main.ts#L46–52`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L46-L52) · `const token = process.env.PI_TOKEN`
 
-源码见 [`server/main.ts#L668–670`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L668-L670) · `process.env.PI_TOKEN ? ""`
+源码见 [`server/main.ts#L678–680`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L678-L680) · `process.env.PI_TOKEN ? ""`
 
 ### 登录之后，浏览器保存了什么？
 
@@ -222,11 +222,11 @@ flowchart LR
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| 地址栏 | 登录请求 | 页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。 | [`web/app.ts#L3761–3766`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L3761-L3766) · `const launchToken =` |
-| 登录接口 | 设备表 | 服务校验启动令牌，成功后返回该设备独立的 Cookie。 | [`server/main.ts#L626–630`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L626-L630) · `if (path === "/api/login")` |
-| 后续请求 | 认证检查 | 有 Origin 时先比对主机与端口，再检查 Bearer 或设备 Cookie。 | [`server/main.ts#L60–66`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L60-L66) · `function verify(` |
+| 地址栏 | 登录请求 | 页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。 | [`web/app.ts#L4042–4047`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L4042-L4047) · `const launchToken =` |
+| 登录接口 | 设备表 | 服务校验启动令牌，成功后返回该设备独立的 Cookie。 | [`server/main.ts#L636–640`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L636-L640) · `if (path === "/api/login")` |
+| 后续请求 | 认证检查 | 有 Origin 时先比对主机与端口，再检查 Bearer 或设备 Cookie。 | [`server/main.ts#L60–66`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L60-L66) · `function verify(` |
 
-源码见 [`server/devices.ts#L27–38`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/devices.ts#L27-L38) · `login(req:`
+源码见 [`server/devices.ts#L27–38`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/devices.ts#L27-L38) · `login(req:`
 
 ### 只让一台设备退出，还是让旧令牌失效？
 
@@ -234,7 +234,7 @@ flowchart LR
 
 如果担心启动令牌本身已泄露，先等待任务结束，再替换 `.env` 里的值并重启。已有设备需要重新登录。不要在运行中的命令还需要输出时强制重启。
 
-源码见 [`server/devices.ts#L55–61`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/devices.ts#L55-L61) · `revoke(id: string)`
+源码见 [`server/devices.ts#L55–61`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/devices.ts#L55-L61) · `revoke(id: string)`
 
 | 场景 | 预期结果 |
 | --- | --- |
@@ -273,23 +273,23 @@ npm run verify-codex
 
 登录工作台后，确认输入区右下角显示选定模型。浏览器记忆的上次选择和已有会话的模型会保留。需要时点击模型名称重新选择。设置中的「测试连接」只验证单次响应，verify-codex 会在独立临时工作区检查真实工具结果和最终答案。
 
-源码见 [`test/real.ts#L7–20`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/real.ts#L7-L20) · `const useCodex`
+源码见 [`test/real.ts#L7–20`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real.ts#L7-L20) · `const useCodex`
 
 ### 为什么列表里还有别的模型？
 
 工作台先读取数据库里的模型目录，再单独登记已启用的 Codex 模型。页面把当前配置的 Codex 排到前面，但已打开的会话有自己的 `model`。换了 `.env` 后，先在新会话验证，再决定要不要切换旧对话。
 
-源码见 [`server/main.ts#L104–111`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L104-L111) · `Number(b.id === process.env.PI_CODEX_MODEL)`
+源码见 [`server/main.ts#L104–111`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L104-L111) · `Number(b.id === process.env.PI_CODEX_MODEL)`
 
-源码见 [`web/app.ts#L3099–3104`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L3099-L3104) · `if (act === "setModel")`
+源码见 [`web/app.ts#L3380–3385`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L3380-L3385) · `if (act === "setModel")`
 
 ### 从模型配置到调用
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| 启动配置 | 本地目录 | 启用时使用 Pi 的模型描述创建数据库记录。只写入元数据。 | [`server/codex.ts#L21–40`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/codex.ts#L21-L40) · `export function configureCodex` |
-| Agent | 固定提供方 | 按来源分支，使用 Pi 的 Codex 流式协议和顺序工具执行。 | [`server/models.ts#L87–105`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L87-L105) · `config.source === "codex"` |
-| 提供方 | 本地登录 | 每次请求需要凭据时读取本机登录，不在浏览器储存副本。 | [`server/codex.ts#L48–63`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/codex.ts#L48-L63) · `function codexLogin` |
+| 启动配置 | 本地目录 | 启用时使用 Pi 的模型描述创建数据库记录。只写入元数据。 | [`server/codex.ts#L21–40`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/codex.ts#L21-L40) · `export function configureCodex` |
+| Agent | 固定提供方 | 按来源分支，使用 Pi 的 Codex 流式协议和顺序工具执行。 | [`server/models.ts#L87–105`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L87-L105) · `config.source === "codex"` |
+| 提供方 | 本地登录 | 每次请求需要凭据时读取本机登录，不在浏览器储存副本。 | [`server/codex.ts#L48–63`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/codex.ts#L48-L63) · `function codexLogin` |
 
 服务读取 CODEX_HOME 下的 auth.json，未指定时使用当前用户主目录的 .codex。登录与续期由 Codex 自身处理。禁止在模型页面修改受管模型的地址，也不需要把登录文件粘贴到页面或复制进项目。
 
@@ -324,7 +324,7 @@ npm run verify-codex
 
 点击发送时，浏览器把普通文本和引用内容按顺序拼接。图片单独放入 images。初次发送会先创建会话，随后附带会话 ID 和 requestId 提交提示。空白消息在运行期间用于停止。
 
-源码见 [`web/app.ts#L2397–2410`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2397-L2410) · `async function send(`
+源码见 [`web/app.ts#L2467–2480`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2467-L2480) · `async function send(`
 
 ### 收到 accepted 后，还要等什么？
 
@@ -349,10 +349,10 @@ flowchart LR
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| 输入框 | 会话接口 | 首条消息发出前取得新的会话 ID。 | [`web/app.ts#L2430–2437`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2430-L2437) · `const session = await api("new"` |
-| 提示接口 | Engine.run | 空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。 | [`server/main.ts#L317–323`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L317-L323) · `if (engine.active.has(id))` |
-| Pi 回调 | 事件流 | 把思考和正文增量区分为两个键。 | [`server/engine.ts#L1252–1260`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1252-L1260) · `e.type === "message_update"` |
-| 事件流 | 消息列表 | 只处理当前会话的消息，结束后重新请求历史。 | [`web/app.ts#L1240–1256`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L1240-L1256) · `if (ev === "message")` |
+| 输入框 | 会话接口 | 首条消息发出前取得新的会话 ID。 | [`web/app.ts#L2500–2507`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2500-L2507) · `const session = await api("new"` |
+| 提示接口 | Engine.run | 空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。 | [`server/main.ts#L327–333`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L327-L333) · `if (engine.active.has(id))` |
+| Pi 回调 | 事件流 | 把思考和正文增量区分为两个键。 | [`server/engine.ts#L1280–1288`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1280-L1288) · `e.type === "message_update"` |
+| 事件流 | 消息列表 | 只处理当前会话的消息，结束后重新请求历史。 | [`web/app.ts#L1310–1326`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L1310-L1326) · `if (ev === "message")` |
 
 | 页面上的现象 | 收到的事件 | 前端如何处理 |
 | --- | --- | --- |
@@ -364,37 +364,37 @@ flowchart LR
 
 假如你在读取过程中切到会话 B，A 的模型仍继续运行。页面根据 `sid` 过滤对话增量。任务数和审批提示有自己的更新路径，所以你还可以在侧栏看到别的会话正在等你处理。
 
-源码见 [`web/app.ts#L1226–1238`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L1226-L1238) · `if (data.sid !== sid) return`
+源码见 [`web/app.ts#L1296–1308`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L1296-L1308) · `if (data.sid !== sid) return`
 
 ### 中途插入和追加消息
 
 执行中按普通发送会调用 followUp。Ctrl 加 Enter 使用 steer，在 Pi 可插入的时机提供引导。正在启动、工作流运行中或追加图片时会拒绝不兼容的请求。相同 requestId 可阻止当前会话最后一次主请求的重复提交，不构成全局幂等队列。
 
-源码见 [`server/engine.ts#L1143–1158`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1143-L1158) · `const running = this.active.get(id)`
+源码见 [`server/engine.ts#L1168–1183`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1168-L1183) · `const running = this.active.get(id)`
 
 例如，先让 Pi 检查整个项目，随后补一句「先看 note.txt」。希望下一步就考虑这句话，用 Ctrl + Enter。希望上一件事结束后再开始下一项检查，按 Enter。两者都不会自动撤销已经执行的命令。
 
-源码见 [`server/engine.ts#L1152–1159`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1152-L1159) · `if (input.steer)`
+源码见 [`server/engine.ts#L1177–1184`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1177-L1184) · `if (input.steer)`
 
 ### 断线后如何补齐
 
 浏览器重连时拉取全局快照，再请求当前会话历史。数据库只记录已结束的消息，进行中的文本和思考来自活跃对象。连接中断前已经显示的片段可能尚未落盘。
 
-源码见 [`web/app.ts#L1259–1264`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L1259-L1264) · `source.onopen =`
+源码见 [`web/app.ts#L1329–1334`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L1329-L1334) · `source.onopen =`
 
 服务没有把每个增量片段写进数据库。`history` 把已保存的 messages 和内存中的 live 一起返回。刷新能接回尚在运行的同一个进程。若进程已经退出，下一次启动只能看到最后一条已保存消息，并把上次运行标为 interrupted。
 
-源码见 [`server/main.ts#L125–137`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L125-L137) · `case "history":`
+源码见 [`server/main.ts#L125–137`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L125-L137) · `case "history":`
 
 ### 怎样修改工作台快捷键？
 
 在左下角进入快捷键页，点修改并按组合键。系统会拒绝与现有操作冲突的键位。可以清除单个绑定，也可以恢复默认。终端激活、中文输入法正在组合或模态框打开时，普通快捷键不会抢走输入。
 
-源码见 [`web/keyboard.ts#L50–66`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/keyboard.ts#L50-L66) · `function saveBinding`
+源码见 [`web/keyboard.ts#L50–66`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/keyboard.ts#L50-L66) · `function saveBinding`
 
 宽屏下可拖动侧栏分隔线，聚焦分隔线后按左右方向键逐步调整。双击分隔线恢复默认宽度。尺寸、快捷键和固定入口仅保存在当前浏览器，切换设备不会自动同步。
 
-源码见 [`web/keyboard.ts#L67–82`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/keyboard.ts#L67-L82) · `function setupResize`
+源码见 [`web/keyboard.ts#L67–82`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/keyboard.ts#L67-L82) · `function setupResize`
 
 [回到目录](#从这里开始)
 
@@ -462,15 +462,15 @@ $history.messages | Select-Object -Last 1
 | POST /api/answer | 审批 id、ok，可选 answer | 只处理对应的待确认项。先核对关联会话、类型和明细。 |
 | POST /api/stop | 会话 id | 中断正在进行的操作。已写入的文件需另行撤销。 |
 
-源码见 [`server/main.ts#L125–138`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L125-L138) · `case "history":`
+源码见 [`server/main.ts#L125–138`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L125-L138) · `case "history":`
 
-源码见 [`server/main.ts#L325–331`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L325-L331) · `case "answer":`
+源码见 [`server/main.ts#L335–341`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L335-L341) · `case "answer":`
 
 ### 失败时保留哪些证据
 
 HTTP 401 先检查登录。HTTP 400 查看 JSON 中的 error 字段。已受理的请求若执行失败，检查 session.status 和 session.error。若尚有待审批项，在界面核对后处理。超过脚本的轮询时限只会停止本地等待，服务端请求可能仍在执行。
 
-源码见 [`server/main.ts#L599–612`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L599-L612) · `path === "/api/events"`
+源码见 [`server/main.ts#L609–622`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L609-L622) · `path === "/api/events"`
 
 ### 调接口最容易混淆的四个 ID
 
@@ -492,7 +492,7 @@ Invoke-PiOperation "jobs" @{ space = $chat.space; sid = $chat.id } |
   Select-Object id,status,code,started,ended
 ```
 
-源码见 [`server/main.ts#L386–397`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L386-L397) · `case "jobs":`
+源码见 [`server/main.ts#L396–407`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L396-L407) · `case "jobs":`
 
 [回到目录](#从这里开始)
 
@@ -522,14 +522,14 @@ assistant   文件中的编号是 PI-7284。
 
 `toolCallId` 标识一次工具调用。一次回复可以提出多个工具调用，每个结果通过这个字段关联到发起它的调用。`safeHistory` 先收集已有的结果 ID。重建上下文时，如果一条助手消息包含找不到结果的调用，它会被整条过滤。原始记录仍留在历史里。
 
-源码见 [`server/engine.ts#L83–95`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L83-L95) · `function safeHistory`
+源码见 [`server/engine.ts#L89–101`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L89-L101) · `function safeHistory`
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| Engine.run | Engine.tools | 根据会话、模型和权限建立本轮工具表。 | [`server/engine.ts#L1230–1236`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1230-L1236) · `const tools = await this.tools` |
-| createAgent | Pi Agent | 普通兼容端点使用 streamSimple，按顺序执行工具。Codex 另走专用分支。 | [`server/models.ts#L133–147`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L133-L147) · `streamSimple(model, context, params)` |
-| 模型请求 | 工作区读取 | read 接受相对路径，按行号和行数截取文本。 | [`server/engine.ts#L473–484`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L473-L484) · `Read a UTF-8 workspace` |
-| message_end | SQLite | 保存已结束消息，另发消息事件给客户端。 | [`server/engine.ts#L1276–1280`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1276-L1280) · `this.db.append(id, record)` |
+| Engine.run | Engine.tools | 根据会话、模型和权限建立本轮工具表。 | [`server/engine.ts#L1258–1264`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1258-L1264) · `const tools = await this.tools` |
+| createAgent | Pi Agent | 普通兼容端点使用 streamSimple，按顺序执行工具。Codex 另走专用分支。 | [`server/models.ts#L133–147`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L133-L147) · `streamSimple(model, context, params)` |
+| 模型请求 | 工作区读取 | read 接受相对路径，按行号和行数截取文本。 | [`server/engine.ts#L479–490`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L479-L490) · `Read a UTF-8 workspace` |
+| message_end | SQLite | 保存已结束消息，另发消息事件给客户端。 | [`server/engine.ts#L1304–1308`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1304-L1308) · `this.db.append(id, record)` |
 
 ### 把 read 的参数逐个代入
 
@@ -544,31 +544,31 @@ assistant   文件中的编号是 PI-7284。
 
 行数限制发生在文件读入之后。`store.read` 先校验路径和文件类型，文本上限为 2 MiB，检测到零字节就拒绝。即便只要第一行，超限文件仍会失败。普通工具的文本响应还有 30000 个代码单元的上限。
 
-源码见 [`server/store.ts#L178–184`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L178-L184) · `info.size <= (binary`
+源码见 [`server/store.ts#L178–184`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L178-L184) · `info.size <= (binary`
 
-源码见 [`server/engine.ts#L482–492`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L482-L492) · `const start = Math.max(0, offset`
+源码见 [`server/engine.ts#L488–498`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L488-L498) · `const start = Math.max(0, offset`
 
-源码见 [`server/engine.ts#L74–78`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L74-L78) · `JSON.stringify(data ??`
+源码见 [`server/engine.ts#L80–84`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L80-L84) · `JSON.stringify(data ??`
 
 ### 接入本地或远程端点
 
 首次创建模型目录时按 PI_MODELS 分割 ID，默认端点来自 PI_BASE_URL。设置 DEEPSEEK_API_KEY 时也读取 Pi 的 DeepSeek 目录。已有模型时不会重新灌入默认值。设置页面支持显式新增、修改和测试连接。
 
-源码见 [`server/models.ts#L14–32`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L14-L32) · `function seedModels`
+源码见 [`server/models.ts#L14–32`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L14-L32) · `function seedModels`
 
 服务端按模型配置来源选取密钥。修改端点时旧密钥只在地址保持一致时沿用。状态快照去掉模型 key 字段。手工输入的密钥以明文存在 SQLite 中，数据库备份也要保护。
 
-源码见 [`server/models.ts#L73–77`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L73-L77) · `old?.endpoint`
+源码见 [`server/models.ts#L73–77`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L73-L77) · `old?.endpoint`
 
-源码见 [`server/main.ts#L107–110`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L107-L110) · `.map(({ key, ...m })`
+源码见 [`server/main.ts#L107–110`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L107-L110) · `.map(({ key, ...m })`
 
 ### 为什么工具会中途停下
 
 finishTurn 计步。默认上限为 24 步，到达上限且仍有工具结果时记录错误。用户停止会调用 abort。若服务被强制终止，下次启动把原来仍在运行的会话标成 interrupted。
 
-源码见 [`server/engine.ts#L1237–1245`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1237-L1245) · `finishTurn:`
+源码见 [`server/engine.ts#L1265–1273`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1265-L1273) · `finishTurn:`
 
-源码见 [`server/engine.ts#L121–128`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L121-L128) · `status: "interrupted"`
+源码见 [`server/engine.ts#L127–134`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L127-L134) · `status: "interrupted"`
 
 ### 同一个问题交给不同模型，哪一步会变？
 
@@ -589,9 +589,9 @@ flowchart LR
 
 箭头表示按模型来源选择调用函数。两条路径都接收相同形状的本轮工具表和已有消息。不同之处在于凭据来源、提供方的请求格式和流式解析。遇到工具参数格式错误，先在轨迹里读模型送来的参数，再决定排查工具还是模型适配。
 
-源码见 [`server/models.ts#L87–103`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L87-L103) · `if (config.source === "codex")`
+源码见 [`server/models.ts#L87–103`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L87-L103) · `if (config.source === "codex")`
 
-源码见 [`server/models.ts#L116–131`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/models.ts#L116-L131) · `api: "openai-completions"`
+源码见 [`server/models.ts#L116–131`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/models.ts#L116-L131) · `api: "openai-completions"`
 
 [回到目录](#从这里开始)
 
@@ -601,7 +601,7 @@ flowchart LR
 
 预设决定可用工具集合，角色提供额外系统文本，计划模式和权限进一步限制工具。左下角设置中的默认预设用于后续新会话，当前会话在输入区选择。
 
-源码见 [`shared/catalog.ts#L1–9`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/shared/catalog.ts#L1-L9) · `export const profiles`
+源码见 [`shared/catalog.ts#L1–9`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/shared/catalog.ts#L1-L9) · `export const profiles`
 
 | 模式 | 提供的能力 | 与上游的差异 |
 | --- | --- | --- |
@@ -630,9 +630,9 @@ flowchart LR
 | 完全权限 | 修改 note.txt | edit · 可直接写入 | 内置文件工具仍有路径检查。 |
 | 完全权限 | 运行命令 | Shell · 可直接执行 | 命令会继承服务账户的系统权限，只适合受信的隔离环境。 |
 
-源码见 [`server/engine.ts#L454–459`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L454-L459) · `if (s.permission === "ask")`
+源码见 [`server/engine.ts#L460–465`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L460-L465) · `if (s.permission === "ask")`
 
-源码见 [`server/engine.ts#L657–665`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L657-L665) · `if (s.permission !== "full")`
+源码见 [`server/engine.ts#L682–690`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L682-L690) · `if (s.permission !== "full")`
 
 ### 工具表是何时确定的？
 
@@ -640,19 +640,19 @@ flowchart LR
 
 当轮执行期间不能直接切换影响执行的模型、权限或预设。要改变条件，先等当前运行结束，或在确认影响后停止。已经发生的写入仍需单独撤销。
 
-源码见 [`server/main.ts#L245–250`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L245-L250) · `["model", "permission", "mode"`
+源码见 [`server/main.ts#L255–260`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L255-L260) · `["model", "permission", "mode"`
 
-源码见 [`server/engine.ts#L956–965`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L956-L965) · `s.profile === "chat"`
+源码见 [`server/engine.ts#L981–990`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L981-L990) · `s.profile === "chat"`
 
-源码见 [`server/engine.ts#L1046–1059`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1046-L1059) · `"batch_read"`
+源码见 [`server/engine.ts#L1071–1084`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1071-L1084) · `"batch_read"`
 
 ### 从只读计划进入执行
 
 用 /plan on 进入计划模式。回答结束后预览、保存计划或确认开始执行。确认时恢复标准执行状态并继续当前上下文。之前使用完全权限的会话会降为修改前询问。子会话始终屏蔽写文件与命令。
 
-源码见 [`web/app.ts#L2816–2832`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2816-L2832) · `act === "executePlan"`
+源码见 [`web/app.ts#L3145–3161`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L3145-L3161) · `act === "executePlan"`
 
-源码见 [`server/engine.ts#L451–460`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L451-L460) · `const readOnly =`
+源码见 [`server/engine.ts#L457–466`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L457-L466) · `const readOnly =`
 
 > **注意**　权限规则作用于模型的工具列表。手工编辑文件、启动程序或在终端输入仍然具有本机服务账户的权限。
 
@@ -680,7 +680,7 @@ flowchart LR
 
 `edit` 先找一段唯一的原文。原文找不到或出现多次，工具会返回「原文不存在或不唯一」。这时还没生成审批请求。可以让模型重新读取文件，带上足以区分位置的上下文。`write` 则提供完整的目标文本。两者最后都调用同一段保存逻辑。
 
-源码见 [`server/engine.ts#L630–642`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L630-L642) · `Replace one unique exact string`
+源码见 [`server/engine.ts#L655–667`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L655-L667) · `Replace one unique exact string`
 
 ### 审批期间哪个函数在等？
 
@@ -704,16 +704,16 @@ flowchart LR
 
 图中箭头表示审批后的可能结果。`POST /api/answer` 根据审批 ID 找到等待中的函数。拒绝、停止或超过五分钟都会使等待失败。即使点了允许，取消信号或旧值冲突仍能阻止这次写入。
 
-源码见 [`server/engine.ts#L330–342`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L330-L342) · `const timer = setTimeout(cancel, 300000)`
+源码见 [`server/engine.ts#L336–348`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L336-L348) · `const timer = setTimeout(cancel, 300000)`
 
-源码见 [`server/main.ts#L325–330`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L325-L330) · `case "answer":`
+源码见 [`server/main.ts#L335–340`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L335-L340) · `case "answer":`
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| 工具参数 | secure | 按工作区逐段检查绝对路径、父目录、敏感名称和链接。 | [`server/store.ts#L126–147`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L126-L147) · `export function secure` |
-| 旧版本 | 差异 | 读取写入前的完整文本，用统一差异格式显示改动。 | [`server/store.ts#L227–242`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L227-L242) · `export function change` |
-| 待确认变更 | 审批 | ask 权限等待确认，取消时不得进入文件写入。 | [`server/engine.ts#L452–461`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L452-L461) · `const save = async` |
-| 确认 | 替换 | 再次比较磁盘文本，再通过同目录临时文件写入。 | [`server/store.ts#L245–264`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L245-L264) · `export function applyChange` |
+| 工具参数 | secure | 按工作区逐段检查绝对路径、父目录、敏感名称和链接。 | [`server/store.ts#L126–147`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L126-L147) · `export function secure` |
+| 旧版本 | 差异 | 读取写入前的完整文本，用统一差异格式显示改动。 | [`server/store.ts#L227–242`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L227-L242) · `export function change` |
+| 待确认变更 | 审批 | ask 权限等待确认，取消时不得进入文件写入。 | [`server/engine.ts#L458–467`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L458-L467) · `const save = async` |
+| 确认 | 替换 | 再次比较磁盘文本，再通过同目录临时文件写入。 | [`server/store.ts#L245–264`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L245-L264) · `export function applyChange` |
 
 ### 在变更面板撤销这次修改
 
@@ -732,17 +732,17 @@ flowchart LR
 
 表中省略了换行。实际比较整个文件，末尾多一行也会影响判定。用工作台编辑器手动保存时，`save` 同样会核对打开时的原文，但不会建立模型工具的撤销记录。
 
-源码见 [`server/main.ts#L376–381`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L376-L381) · `case "save":`
+源码见 [`server/main.ts#L386–391`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L386-L391) · `case "save":`
 
 > **实测**　Edge 演示脚本在审批前读取磁盘，核对原值，再点击允许并检查新值，最后执行撤销并核对原值。固定响应由本机 demo 提供。
 
-源码见 [`test/guide-screens.ts#L199–219`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/guide-screens.ts#L199-L219) · `assert.equal(readFileSync(path, "utf8"), "PI-7284`
+源码见 [`test/guide-screens.ts#L201–221`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/guide-screens.ts#L201-L221) · `assert.equal(readFileSync(path, "utf8"), "PI-7284`
 
 ### 如何验证冲突保护
 
 在等待审批期间用另一个编辑器改变同一文件，再同意模型写入。文件内容不同会阻止应用旧变更。撤销会交换 before 与 after 做相同检查。撤销模型创建的新文件时，原始 before 为空，符合条件的文件会被删除。
 
-源码见 [`server/main.ts#L331–342`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L331-L342) · `case "undo":`
+源码见 [`server/main.ts#L341–352`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L341-L352) · `case "undo":`
 
 > **注意**　这里是文本比较和临时文件替换。没有跨进程文件锁，也没有把文件系统和数据库放进同一事务。Shell、MCP 与手工修改不会自动成为可撤销的模型写入。
 
@@ -750,11 +750,11 @@ flowchart LR
 
 @ 可以引用工作区文件或同工作区其他会话。Office 格式解包后在浏览器提取段落和单元格，作为文本提供给模型。图片要求选择支持视觉的模型。present 工具确认路径可读后，客户端按文件路径展示预览与下载入口。
 
-源码见 [`web/preview.ts#L20–33`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/preview.ts#L20-L33) · `export function office`
+源码见 [`web/preview.ts#L20–33`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/preview.ts#L20-L33) · `export function office`
 
-源码见 [`web/app.ts#L2310–2323`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2310-L2323) · `async function reference`
+源码见 [`web/app.ts#L2380–2393`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2380-L2393) · `async function reference`
 
-源码见 [`server/engine.ts#L464–471`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L464-L471) · `Show a workspace deliverable`
+源码见 [`server/engine.ts#L470–477`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L470-L477) · `Show a workspace deliverable`
 
 PDF 使用浏览器预览。Office 预览不保留原始分页、图表、宏或全部样式。导入与预览都应使用可信文件。
 
@@ -762,9 +762,9 @@ PDF 使用浏览器预览。Office 预览不保留原始分页、图表、宏或
 
 当工作区根目录有 .git 时，普通可写主会话在执行前后采样 Git 状态，按路径、状态、大小和修改时间比较。在同一个时间窗口内产生的其他进程修改也会显示。每次运行只保留最近的状态差异，审批过的工具写入仍单独留存。
 
-源码见 [`server/worktree.ts#L14–31`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/worktree.ts#L14-L31) · `export async function snapshot`
+源码见 [`server/worktree.ts#L14–31`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/worktree.ts#L14-L31) · `export async function snapshot`
 
-源码见 [`server/worktree.ts#L65–82`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/worktree.ts#L65-L82) · `export function compare`
+源码见 [`server/worktree.ts#L65–82`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/worktree.ts#L65-L82) · `export function compare`
 
 Git 采样只保留元数据。超出 2000 条、超时或 Git 不可用时会跳过。子目录工作区、Git 忽略的文件、修改又还原的文件或保留相同时间与大小的修改可能无法检测。它不能替代完整文件备份。
 
@@ -776,7 +776,7 @@ Git 采样只保留元数据。超出 2000 条、超时或 Git 不可用时会�
 
 SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，messages 按会话和递增序号保存消息。工作区在磁盘上，历史、模型列表和任务在数据目录的 pi.sqlite。
 
-源码见 [`server/store.ts#L57–63`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/store.ts#L57-L63) · `this.db = new DatabaseSync`
+源码见 [`server/store.ts#L57–63`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/store.ts#L57-L63) · `this.db = new DatabaseSync`
 
 | 操作 | 保留内容 | 影响范围 |
 | --- | --- | --- |
@@ -792,15 +792,15 @@ SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，me
 
 假设此时执行压缩，服务把 `cut` 设为 4，并保存一段摘要。下一轮组装上下文时先放摘要，再拼接从下标 4 开始的新记录。旧工具结果仍在数据库里，所以刷新后还能展开第一轮。
 
-源码见 [`server/engine.ts#L1223–1231`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1223-L1231) · `const history = safeHistory`
+源码见 [`server/engine.ts#L1251–1259`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1251-L1259) · `const history = safeHistory`
 
 > **注意**　从某条消息建立分支会复制选定的消息范围。两个会话仍可能指向相同的工作区目录。即使在新分支里修改文件，旧分支随后调用 read 也会读到新的磁盘内容。
 
-源码见 [`server/main.ts#L266–275`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L266-L275) · `case "fork":`
+源码见 [`server/main.ts#L276–285`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L276-L285) · `case "fork":`
 
-源码见 [`server/main.ts#L277–292`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L277-L292) · `case "truncate":`
+源码见 [`server/main.ts#L287–302`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L287-L302) · `case "truncate":`
 
-源码见 [`server/engine.ts#L1318–1338`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1318-L1338) · `async compact(`
+源码见 [`server/engine.ts#L1346–1366`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1346-L1366) · `async compact(`
 
 压缩把已有摘要和新增消息整理为最长 36000 字符的输入。生成期间若消息条数发生变化或会话又在运行，摘要不会写入。压缩存在信息损失，完整记录仍可用于回溯。
 
@@ -808,9 +808,9 @@ SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，me
 
 导入对话框读取 JSON，或从 ZIP 的 chat_sessions 路径选取 JSON。后端从 current_message_id 沿 parent_id 反向遍历，保留问答内容后恢复时间顺序。其他分支、历史工具执行与原始授权不会导入。
 
-源码见 [`server/import.ts#L15–31`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/import.ts#L15-L31) · `export function conversation`
+源码见 [`server/import.ts#L15–31`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/import.ts#L15-L31) · `export function conversation`
 
-源码见 [`web/preview.ts#L71–83`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/preview.ts#L71-L83) · `async function readChatFiles`
+源码见 [`web/preview.ts#L71–83`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/preview.ts#L71-L83) · `async function readChatFiles`
 
 ### 用轨迹定位耗时和工具参数
 
@@ -822,15 +822,15 @@ SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，me
 
 轨迹按用户消息划分轮次。服务端用单调计时器记录模型消息与工具执行起点，在消息结束时保存 durationMs。界面支持关键词检索、折叠和等宽切换。色条是各事件相对长度，不能当成整轮墙钟时间。
 
-源码见 [`server/engine.ts#L1246–1255`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1246-L1255) · `const starts = new Map`
+源码见 [`server/engine.ts#L1274–1283`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1274-L1283) · `const starts = new Map`
 
-源码见 [`web/app.ts#L943–957`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L943-L957) · `function trajectory`
+源码见 [`web/app.ts#L1013–1027`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L1013-L1027) · `function trajectory`
 
 [回到目录](#从这里开始)
 
 <a id="team"></a>
 
-## 11. 主会话如何把任务交给另一个模型？
+## 11. 如何委派子会话，让多个成员共用一张任务板？
 
 先决定谁来看结果。你想自己比对两个模型的答案，可以手动新建只读子会话。你希望主模型接着处理子会话发回的检查结果，可以让它用 subagent 委派。普通独立委派可以指定模型，没指定时先查子会话模型设置，再回落到父模型。
 
@@ -841,23 +841,23 @@ SQLite 使用 WAL 日志模式。records 按类型和 ID 保存 JSON 对象，me
 | 先提取内容，再按内容设计测试 | 运行工作流 | 每一步等上一步结束 |
 | 把任务次序交给成员看 | 共享任务板 | 成员或你手动改变任务状态 |
 
-源码见 [`server/engine.ts#L345–363`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L345-L363) · `  childSession(`
+源码见 [`server/engine.ts#L351–369`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L351-L369) · `  childSession(`
 
 ### 模型如何同时处理委派和主任务？
 
 模型调用 subagent 启动一个独立的只读子会话。subagent_fork 会带入父会话中已经配对的历史消息并沿用父模型。子会话立即得到名称和 ID，模型发起的委派每个主会话最多同时运行六个。工作台顶部点「子会话与工作流」，可以查看、打开或停止正在运行的成员。
 
-源码见 [`server/agents.ts#L49–66`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/agents.ts#L49-L66) · `  start(`
+源码见 [`server/agents.ts#L49–66`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/agents.ts#L49-L66) · `  start(`
 
 list_agents 返回主会话 lead 和直属成员。send_message 可以给运行中的成员补充要求，也可以让空闲成员再执行一轮。由模型启动的具名成员可向 lead 发送进展。这里限制为一层，不能向另一个主会话的成员发消息。
 
-源码见 [`server/agents.ts#L84–103`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/agents.ts#L84-L103) · `async send(`
+源码见 [`server/agents.ts#L84–103`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/agents.ts#L84-L103) · `async send(`
 
 主会话用 wait_agent 等待报告，默认 30 秒，范围为 10 秒至 1 小时。用户插话或后台命令结束也能提前结束等待。messages 是本次取到的报告，more 表示还有未读报告。主会话已结束时，未领取的报告可以触发下一轮。报告队列保存在内存，子会话历史保存到数据库。
 
-源码见 [`server/agents.ts#L171–187`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/agents.ts#L171-L187) · `async wait(`
+源码见 [`server/agents.ts#L171–187`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/agents.ts#L171-L187) · `async wait(`
 
-源码见 [`test/app.test.ts#L388–401`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L388-L401) · `async fork returns`
+源码见 [`test/app.test.ts#L636–649`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L636-L649) · `async fork returns`
 
 ### 主会话先结束，子会话的答案会去哪儿？
 
@@ -878,44 +878,153 @@ flowchart LR
 
 箭头表示两种取报告的时机。报告先入队，再通知等待者。如果主会话仍忙，自动唤醒会先返回。等它结束后，服务重新检查尚未领取的报告。已经由 `wait_agent` 取出的报告不会再投递一次。
 
-源码见 [`server/agents.ts#L137–149`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/agents.ts#L137-L149) · `private post(`
+源码见 [`server/agents.ts#L137–149`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/agents.ts#L137-L149) · `private post(`
 
-源码见 [`server/engine.ts#L1315–1317`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1315-L1317) · `setImmediate(() => this.notifyOwner(id))`
+源码见 [`server/engine.ts#L1343–1345`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1343-L1345) · `setImmediate(() => this.notifyOwner(id))`
 
 手动新建子会话走 `POST /api/child`，页面会切换到子会话。模型工具通过 `ChildAgents` 登记委派和回传。两条路径共享会话存储，手动创建的会话不会因此自动向父模型发一段报告。
 
-源码见 [`server/main.ts#L149–162`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L149-L162) · `case "child":`
+源码见 [`server/main.ts#L149–162`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L149-L162) · `case "child":`
 
 ### 顺序工作流
 
 可以先让第一个子会话整理需求，再让第二个子会话给出测试项。每个步骤启动新子会话，后续步骤得到前面输出的末尾片段。最多六步，有一步未完成便停止。显式启动的工作流会保存各步结果。
 
-源码见 [`server/engine.ts#L422–446`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L422-L446) · `async workflow(`
+源码见 [`server/engine.ts#L428–452`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L428-L452) · `async workflow(`
 
-### 为什么第二项任务显示被依赖阻塞？
+### 三个任务，为什么第三个还不能认领？
 
-![共享任务板里，核对编号还在进行，更新报告一项被依赖阻塞](../assets/guide/team.png)
+![核对编号正在进行，确认格式可以认领，更新报告在等这两件事，同时提示 reports 目录重叠](../assets/guide/team.png)
 
-**图 7**　先完成「核对 note.txt 当前编号」，才能把「更新报告中的编号」改成进行中。新增成员和添加任务是两个独立操作。
+**图 7**　核对编号已从 v1 变成 v2。第三项仍为 v1，前置进度为 0 / 2。红字提示两人可能改到同一份报告。
 
-打开「子会话与工作流」并开启团队协作。在共享任务板添加 A，设为进行中。再添加 B，在「前置任务」中选 A，状态保持待处理。保存后就能复现图中的阻塞。
+假设你要更新一份交付报告。甲先核对 note.txt 的编号，乙确认报告格式，丙拿到两项结果后再写报告。打开右上角「子会话与工作流」，点「开启团队协作」。已有团队的入口叫「共享任务板」。也可以在输入框发送 /team 打开子会话菜单。
 
-服务把任务板存在主会话上。写入 B 时，`writeItem` 从 B 的前置项逐个往上找，遇到自己就拒绝循环依赖。只要 B 处于进行中或已完成，整条前置链都必须完成。反过来，想把 A 改回进行中，也要先把相关下游任务退回待处理。
+| 操作顺序 | 填写的内容 | 保存后观察哪里 |
+| --- | --- | --- |
+| 1 · 添加任务 | 标题填「核对 note.txt 当前编号」，写入范围填 reports。保存后点「认领」。 | 第一张卡片变为进行中，负责人显示主会话。 |
+| 2 · 再添加任务 | 标题填「确认报告格式」。这一步只读，范围留空。 | 第二项无需等待，可以认领。 |
+| 3 · 把两份结果汇总 | 标题填「更新报告中的编号」，范围填 reports/status.md。在前置任务中勾选前两项。 | 卡片显示等待的两个标题，暂时没有认领按钮。 |
+| 4 · 交付 | 核对编号后点「完成」。认领并完成第二项，再回来看第三项。 | 前置进度依次为 0 / 2、1 / 2、2 / 2。第三项现在可以认领。 |
 
-任务板保存在根会话。任务可分配给根会话或它的子会话，每项任务可依赖一项前置任务。单独更改任务状态不会隐式启动模型。下面的结果来自依赖规则。
+点击「被阻塞」只看还在等待的任务。要一边聊天一边追踪进度，打开工作区面板的「会话」页，展开「共享任务」中的一项即可查看说明、负责人和版本。关闭协作需要确认，原有记录保留。已在执行的子会话仍会继续，后续访问任务板时服务会再次检查开关。
 
-| 操作 | 判定 |
+源码见 [`web/app.ts#L434–461`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L434-L461) · `function teamActivity()`
+
+源码见 [`web/app.ts#L2586–2615`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2586-L2615) · `function renderBoard()`
+
+### 就绪、指派与执行分别发生在什么时候？
+
+任务板保存分工，模型在收到消息后才开始新一轮。给 reader 指派任务时，卡片立即显示「进行中」。如果 reader 已经空闲，还要让主模型用 send_message 通知它，或打开该子会话继续提问。等待工具 wait_agent 收到的是成员的报告，单独改卡片状态不会结束等待。
+
+在网页上，点「认领」代表主会话接手。希望成员自己选任务时，可以发给主模型下面这段话。请把 reader 换成 list_agents 中实际存在的成员名。子会话只能读工作区文件，可以在板上回报进度。需要改文件的步骤仍由有写入权限的主会话执行。
+
+**给主模型的示例**
+
+```text
+请用 send_message 通知 reader，先用 team_task_list 查找已就绪的「确认报告格式」，再用 team_task_get 读取最新版本。认领后检查格式，完成时更新任务并向我报告。若任务已被别人认领，请不要改派。请等待它的报告。
+```
+
+| 动作 | 谁能做 | 保存后的变化 |
+| --- | --- | --- |
+| claim · 认领 | 团队成员 | 前置全部完成且无人占用时进入进行中，调用者成为负责人。 |
+| release · 释放 | 负责人或主会话 | 进行中回到待处理，清空负责人。 |
+| complete · 完成 | 负责人或主会话 | 只有进行中能完成，保留负责人。 |
+| reopen · 重开 | 负责人或主会话 | 已完成回到待处理，清空负责人。 |
+| reassign · 指派或改派 | 主会话 | 指定成员时进入进行中。省略 owner 会退回待处理。 |
+| edit · 修改说明 | 负责人或主会话 | 修改标题、说明或写入范围，保留未提供的字段。 |
+| set_dependencies · 替换前置列表 | 负责人或主会话 | blocked_by 是完整列表，传空数组即可解除全部依赖。 |
+| delete · 删除 | 负责人或主会话 | 先解除下游依赖。删除后列表隐藏，按原 ID 仍可查到 deleted 记录。 |
+
+源码见 [`server/team.ts#L146–185`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L146-L185) · `function transition(`
+
+### 为什么两个成员不能同时领到同一项？
+
+先看版本，再看当前条件。丙打开卡片时拿到 v1。有人改了这张卡片的说明，它就变成 v2。此时丙提交 v1 会被拒绝。另一方面，即使没人改卡片，前置任务被重开也会影响丙能否认领。下面假设丙的任务一直处于未分配、待处理状态。切换条件，看看拿着 v1 点击认领会发生什么。
+
+| 提交前发生的事 | 前置进度 | 结果 | 原因 |
+| --- | --- | --- | --- |
+| 本项仍是 v1 | 只完成一项 | v1 · 仍被阻塞 | 版本相同，但另一个前置任务还没完成。 |
+| 本项仍是 v1 | 两项都完成 | v1 · 认领成功 | 写入负责人，状态改为进行中，本项升到 v2。 |
+| 别人已编辑到 v2 | 只完成一项 | v1 · 版本冲突 | 先重新读取 v2。此时还要等另一个前置任务。 |
+| 别人已编辑到 v2 | 两项都完成 | v1 · 版本冲突 | 即使两项都完成，也要先核对 v2 的要求，再用新版本认领。 |
+
+网页编辑器保留打开时的版本号。保存被拒绝时，先复制要保留的草稿，再点「重新读取最新版本」，对照新内容重新编辑。该按钮会用服务端的内容替换表单。模型遇到同样的冲突时要重新调用 team_task_get，不能盲目把版本加一。
+
+同一个 Node 服务处理一次修改时，先从 SQLite 读取主会话，核对当前版本、调用者、任务状态和依赖，再把新任务数组写回。检查到保存之间没有异步等待。两位成员同时带着 v1 认领，第一份提交写出 v2，第二份读取到 v2 就会失败。该保证适用于本项目的单服务实例，多进程共享同一数据库没有额外的分布式并发控制。
+
+源码见 [`server/team.ts#L136–145`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L136-L145) · `function forUpdate(`
+
+源码见 [`server/team.ts#L206–234`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L206-L234) · `function openBoard(`
+
+源码见 [`test/app.test.ts#L328–343`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L328-L343) · `const races = await Promise.allSettled`
+
+### 为什么完成前置任务后，第三张卡片版本没变？
+
+数据库只存卡片内容和前置任务 ID。是否就绪、还在等谁、与谁的写入范围重叠，都由 inspectBoard 按最新任务表计算。前置完成只修改它自己的版本。若已认领后再重开前置，系统保留下游当前状态，也不会中止正在运行的模型。需要暂停时请主动协调，必要时先释放下游任务。
+
+改依赖时，服务从新增的前置列表开始，沿每一条分支向上找。能走回自己就会形成环。两条分支可以共同依赖同一个上游任务，但同一张卡片不能两次填写同一个直接前置。已删除或不属于本团队的任务不能当作前置。
+
+源码见 [`server/team.ts#L105–131`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L105-L131) · `function validate(board:`
+
+源码见 [`shared/board.ts#L22–47`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/shared/board.ts#L22-L47) · `export function inspectBoard(`
+
+### 范围重叠时要不要停下来？
+
+写入范围记录预计要改的相对路径，每行一项。例如第一张卡写 reports，第三张卡写 reports/status.md，两者可能改到同一文件。前一项正在进行时，第三张卡出现红字。若双方确实会改同一文件，可把先写的任务设为前置，或拆开输出目录。提示本身不会加锁，也不会为只读子会话开放写权限。
+
+| 填写内容 | 识别结果 |
 | --- | --- |
-| 安排 B 依赖 A，A 未完成，启动 B | 拒绝，前置任务仍在进行 |
-| 让 A 依赖已经依赖 A 的 B | 拒绝循环依赖 |
-| 先完成 A，再启动 B | 允许 |
-| B 仍在执行时将 A 重置为未完成 | 要求先重置下游任务 |
+| ./reports/ 和 reports | 去掉开头的 ./ 和末尾斜杠，去重后只保留 reports。 |
+| reports 与 reports-v2 | 按完整路径段比较，两个目录没有包含关系。 |
+| reports 与 reports/status.md | 前者包含后者。只有其他任务正在进行时才会提示，已完成的任务不再提示。 |
+| 绝对路径、盘符、.. 或连续斜杠 | 保存失败。路径只表达协作意图，服务不会因此创建目录或扫描文件。 |
 
-源码见 [`server/team.ts#L26–40`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/team.ts#L26-L40) · `let cursor = dependency`
+源码见 [`server/team.ts#L87–102`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L87-L102) · `function scopes(`
+
+### 网页和模型怎样使用同一张任务板？
+
+标准预设开启团队协作后，Pi 会把四个工具的参数说明发给模型。浏览器通过同名 HTTP 接口进入同一个 teamTask 函数。HTTP 请求体额外携带当前会话 id。模型工具从执行上下文取得调用者，不能在参数里指定自己是主会话。新开团队后若模型正在回答，下一轮会按最新开关装配工具。
+
+| 工具或 POST 接口 | 必填字段 | 读取或写入的内容 |
+| --- | --- | --- |
+| team_task_create | subject、description | 创建未分配的 v1。可附带 blocked_by 和 write_scopes。 |
+| team_task_list | 无 | 可按 status、ready、owner 或 unowned 筛选。owner 与 unowned 不能同时用。每页默认 50 项，上限 100 项，长结果可能提前分页。 |
+| team_task_get | task_id | 返回当前 revision、ready、blockedBy、writeScopes 和 writeScopeWarnings。 |
+| team_task_update | task_id、expected_revision、action | 按动作更新，成功后返回新版本。owner 填 lead 或 list_agents 返回的名字。 |
+
+**模型工具参数示例 · 按步骤调用，每次读取上一步返回值**
+
+```text
+team_task_create  {"subject":"核对编号","description":"核对 note.txt 与报告里的编号"}
+team_task_list    {"ready":true,"unowned":true,"limit":10}
+team_task_get     {"task_id":"替换成真实任务 ID"}
+team_task_update  {"task_id":"替换成真实任务 ID","expected_revision":1,"action":"claim"}
+核对文件和报告，满足验收条件后再完成。
+team_task_update  {"task_id":"替换成真实任务 ID","expected_revision":2,"action":"complete"}
+```
+
+拿到 nextCursor 后，把它作为下一次列表请求的 cursor，保留原来的筛选条件。若列表内容在翻页期间变化，偏移量可能移动，认领前应再次读取任务。每个团队最多保留 256 项未删除任务，已完成也占名额。每张卡的前置项和写入范围分别最多 128 项。
+
+旧对话中的 team_tasks 仍能读列表。主会话的 team_assign 和网页编辑接口 /api/board 更新已有项时必须传入 id 和 revision。编辑表单一次提交说明、范围和全部依赖，只增加一个版本。旧数据中的单项 dependency 在读取时变为 blockedBy 数组，起始版本为 1，下次成功保存任务板时才写回新格式。
+
+源码见 [`server/engine.ts#L592–607`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L592-L607) · `...teamTools.map(`
+
+源码见 [`server/main.ts#L189–195`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L189-L195) · `case "team_task_create":`
+
+源码见 [`server/team.ts#L301–319`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/team.ts#L301-L319) · `const filtered = board.filter(`
+
+源码见 [`shared/board.ts#L4–19`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/shared/board.ts#L4-L19) · `export function boardItems(`
+
+源码见 [`web/app.ts#L2773–2793`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2773-L2793) · `await api("board",`
+
+### 任务板和会话目标有什么区别？
+
+完成一张卡只会更新分工和依赖。要让同一会话连续执行多轮，可以单独设置目标。
 
 会话目标可自动推进一至五轮。每轮结束都重新检查目标、暂停标记、取消状态、模式、父子关系和步数。暂停目标可阻止下一轮，正在执行的请求需要用停止按钮中断。
 
-源码见 [`server/engine.ts#L1284–1299`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1284-L1299) · `for (let round = 1`
+源码见 [`server/engine.ts#L1312–1327`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1312-L1327) · `for (let round = 1`
 
 [回到目录](#从这里开始)
 
@@ -925,9 +1034,9 @@ flowchart LR
 
 在「终端」输入 `echo PI_TERM_OK`，收起侧栏，再回到终端。之前的输出仍然可见，因为终端进程由服务端维护。交互终端使用伪终端（PTY），它会把浏览器按键交给 Shell，再把 Shell 的输出送回页面。
 
-源码见 [`server/process.ts#L42–59`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L42-L59) · `export class Terminals`
+源码见 [`server/process.ts#L42–59`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L42-L59) · `export class Terminals`
 
-源码见 [`web/app.ts#L1935–1952`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L1935-L1952) · `async function terminal(`
+源码见 [`web/app.ts#L2005–2022`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2005-L2022) · `async function terminal(`
 
 在同一浏览器新开一个标签页并连接这个终端。第二个页面可以接收输出，点「接管输入」后才能输入。服务只把当前 writer 所在连接的输入写给进程。接管会改变 writer，不会新开一个 Shell。
 
@@ -942,9 +1051,9 @@ flowchart LR
 
 全局最多保留 16 个终端。多个页面可以同时看输出，同一时间只有一个页面能输入。结束终端、撤销对应 Cookie 或服务退出都不能保证再恢复这个进程。
 
-源码见 [`server/process.ts#L112–118`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L112-L118) · `row.buffer =`
+源码见 [`server/process.ts#L112–118`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L112-L118) · `row.buffer =`
 
-源码见 [`server/process.ts#L164–173`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L164-L173) · `if (msg.take)`
+源码见 [`server/process.ts#L164–173`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L164-L173) · `if (msg.take)`
 
 ### 在任务面板同时看到运行中和失败
 
@@ -965,7 +1074,7 @@ Get-Content note.txt; Start-Sleep 45
 
 顶部「后台 1/2」表示两条可见记录中还有一条在运行。列表空了，先确认当前会话。如果启动命令时还没有会话，点「查看未绑定任务」。这类任务按工作区查找，模型无法用 `job_list` 读取。
 
-源码见 [`server/main.ts#L388–397`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L388-L397) · `case "job":`
+源码见 [`server/main.ts#L398–407`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L398-L407) · `case "job":`
 
 ### 三种入口各自用哪个时钟？
 
@@ -975,9 +1084,9 @@ Get-Content note.txt; Start-Sleep 45
 | 模型的前台命令 | 等待退出，支持后台任务的预设在等待超时后转入后台 | 转入后台前可取消该轮，精简模式超时终止 |
 | 模型设置 run_in_background=true | 立即取得 job_id，前台等待上限不再限制运行时长 | 面板停止，或批准 job_kill |
 
-源码见 [`server/jobs.ts#L311–328`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L311-L328) · `async execute(`
+源码见 [`server/jobs.ts#L311–328`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L311-L328) · `async execute(`
 
-源码见 [`server/jobs.ts#L346–358`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L346-L358) · `if (options.allowPromotion)`
+源码见 [`server/jobs.ts#L346–358`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L346-L358) · `if (options.allowPromotion)`
 
 这里有两个单位不同的设置。服务里的默认等待值按秒保存。命令工具的 `timeoutMs` 和取结果工具的 `timeout_ms` 都按毫秒传递，分别控制两次不同的等待。显式后台命令直接拿到 ID，之后等待输出超时并不会杀掉进程。
 
@@ -1010,17 +1119,17 @@ flowchart LR
 
 箭头表示调用方最后拿到哪种返回值。允许转后台时，超时只会把同一条记录的 `attached` 改成 false。原进程继续执行，服务不会把命令重新跑一遍。退出时的 close 回调先检查是否发起过停止，再按退出码区分正常结束和失败。
 
-源码见 [`server/jobs.ts#L284–301`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L284-L301) · `child.on("close"`
+源码见 [`server/jobs.ts#L284–301`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L284-L301) · `child.on("close"`
 
 ### 为什么看过页面后，模型还能读到输出？
 
 服务以工作区和会话共同确定任务归属。页面通过 jobs 接口读取当前输出快照。只有模型启动的后台命令对同会话的 job_list、job_output、job_kill 可见。job_list 查看状态，job_output 才移动模型的读取位置。正在前台运行的命令不会出现在列表中。
 
-源码见 [`server/jobs.ts#L56–72`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L56-L72) · `private visible(`
+源码见 [`server/jobs.ts#L56–72`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L56-L72) · `private visible(`
 
 Windows 使用 PowerShell，Linux 使用 Bash。标准输出和错误输出合并，默认只保留末尾 64000 个 UTF-16 代码单元。单次读取最多 18000 个代码单元，转义较多时缩短。gap 表示部分未读内容已被淘汰。more 为真时应继续读取同一个 ID。
 
-源码见 [`server/jobs.ts#L154–173`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L154-L173) · `const gap =`
+源码见 [`server/jobs.ts#L154–173`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L154-L173) · `const gap =`
 
 ### 用八个字符算一遍读取位置
 
@@ -1036,7 +1145,7 @@ Windows 使用 PowerShell，Linux 使用 Bash。标准输出和错误输出合�
 
 页面默认只展示最近 16 行。点「展开」能显示服务仍然保留的内容，无法找回已被淘汰的字符。模型看到 `more=true` 时需要继续读取，直到取完整个可用片段。
 
-源码见 [`web/app.ts#L2102–2110`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2102-L2110) · `expand.hidden = lines.length`
+源码见 [`web/app.ts#L2172–2180`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2172-L2180) · `expand.hidden = lines.length`
 
 **模型工具 · job_output 参数示例**
 
@@ -1050,7 +1159,7 @@ Windows 使用 PowerShell，Linux 使用 Bash。标准输出和错误输出合�
 
 等待默认关闭。开启后最多等 600 秒，未指定时等 30 秒。超时或用户插话会结束本次等待，命令可以继续。模型任务自然结束后，已领取的结果不会再触发通知。未领取的结果在主会话空闲、未归档、上轮成功且允许工具时可触发新模型调用。手动任务和主动停止的命令不会触发这一流程。
 
-源码见 [`server/engine.ts#L131–153`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L131-L153) · `  notifyOwner(`
+源码见 [`server/engine.ts#L137–159`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L137-L159) · `  notifyOwner(`
 
 > **注意**　后台命令与子会话通知共享连续三轮自动唤醒上限。自动唤醒会产生模型用量，写入和命令需确认。终端和手动命令拥有本机进程权限，仅应交给可信用户。
 
@@ -1058,17 +1167,17 @@ Windows 使用 PowerShell，Linux 使用 Bash。标准输出和错误输出合�
 
 Jobs 合并同一工作区和会话 120 毫秒内的变化，通过 SSE 发出更新。顶部展示运行数和总数。浏览器只接受最后一次面板请求的结果，避免切换会话时旧响应覆盖当前输出。
 
-源码见 [`server/jobs.ts#L38–47`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/jobs.ts#L38-L47) · `private changed(`
+源码见 [`server/jobs.ts#L38–47`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/jobs.ts#L38-L47) · `private changed(`
 
-源码见 [`web/app.ts#L2050–2066`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2050-L2066) · `async function renderJobs`
+源码见 [`web/app.ts#L2120–2136`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2120-L2136) · `async function renderJobs`
 
-源码见 [`test/jobs-browser.ts#L48–59`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/jobs-browser.ts#L48-L59) · `await open(b.id)`
+源码见 [`test/jobs-browser.ts#L48–59`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/jobs-browser.ts#L48-L59) · `await open(b.id)`
 
 ### 为什么切回旧会话不会显示别人的输出？
 
 每次查询都带上工作区和会话 ID。服务按这两个字段筛选，前端收到结果后还会检查一次当前归属、请求版本和面板是否仍打开。例如 A 的请求先发后到，用户此时已在 B，旧响应就会被丢弃。
 
-源码见 [`web/app.ts#L2055–2059`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L2055-L2059) · `if (owner !== jobsOwner())`
+源码见 [`web/app.ts#L2125–2129`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L2125-L2129) · `if (owner !== jobsOwner())`
 
 > **注意**　后台任务表只存在当前服务进程。刷新浏览器能恢复列表，重启服务不能恢复这些记录。请在停止服务前保留重要输出。达到保留上限后，服务也会清理较早的已结束记录。
 
@@ -1080,9 +1189,9 @@ Jobs 合并同一工作区和会话 120 毫秒内的变化，通过 SSE 发出�
 
 后台任务运行一条操作系统命令。自动化任务保存一条提示词及其执行时间，到期后交给指定的 Pi 会话。可以选择单次、分钟间隔、五段 Cron 或包含时区的日历规则。主服务每两秒扫描一次任务。
 
-源码见 [`server/schedule.ts#L85–104`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/schedule.ts#L85-L104) · `export function nextTime`
+源码见 [`server/schedule.ts#L85–104`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/schedule.ts#L85-L104) · `export function nextTime`
 
-源码见 [`server/main.ts#L657–661`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L657-L661) · `engine.tick()`
+源码见 [`server/main.ts#L667–671`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L667-L671) · `engine.tick()`
 
 ### 每月最后一个工作日，核对一次编号
 
@@ -1105,9 +1214,9 @@ RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
 
 例如，2025 年 9 月的最后一天是周二。测试把当前时刻固定在 9 月 2 日，算出下次是 9 月 30 日上海时间 08:00，换成 UTC 是 00:00。你今天粘贴同一条规则，服务会从今天往后找下一个匹配时刻。
 
-源码见 [`server/schedule.ts#L6–21`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/schedule.ts#L6-L21) · `export function repeat`
+源码见 [`server/schedule.ts#L6–21`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/schedule.ts#L6-L21) · `export function repeat`
 
-源码见 [`test/app.test.ts#L635–647`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L635-L647) · `RRULE respects timezone`
+源码见 [`test/app.test.ts#L883–895`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L883-L895) · `RRULE respects timezone`
 
 ### 任务投递到哪个会话？
 
@@ -1117,13 +1226,13 @@ RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
 | 首次新建，之后复用 | new_once | 第一次创建独立会话，后续使用保存的目标 ID |
 | 每次新建会话 | new | 每次独立执行，历史互不混合 |
 
-源码见 [`server/engine.ts#L242–261`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L242-L261) · `if (t.target === "this_session")`
+源码见 [`server/engine.ts#L248–267`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L248-L267) · `if (t.target === "this_session")`
 
-源码见 [`web/app.ts#L1641–1659`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L1641-L1659) · `function taskDialog(`
+源码见 [`web/app.ts#L1711–1729`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L1711-L1729) · `function taskDialog(`
 
 任务执行前设置 running，避免同一个任务并发。若目标正忙，到期任务保留到目标空闲再执行一次，手动运行会提示正在执行。下一次从实际触发时间往后计算，不逐次补跑漏掉的周期。最后一次执行后任务进入已结束。删除被绑定的会话前，需移除或改投关联任务。
 
-源码见 [`server/engine.ts#L267–287`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L267-L287) · `async runTask`
+源码见 [`server/engine.ts#L273–293`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L273-L293) · `async runTask`
 
 ### 任务到点时，会话还在忙怎么办？
 
@@ -1147,9 +1256,9 @@ RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
 | 每次新建会话 | 定时到期 | 本任务空闲 · 新建独立会话 | 每次生成新的会话 ID，任务本身仍然不能并发。 |
 | 每次新建会话 | 手动立即运行 | 本任务空闲 · 新建独立会话 | 立即运行成功也会留下执行记录。 |
 
-源码见 [`server/engine.ts#L321–325`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L321-L325) · `  tick() {`
+源码见 [`server/engine.ts#L327–331`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L327-L331) · `  tick() {`
 
-源码见 [`server/schedule.ts#L108–111`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/schedule.ts#L108-L111) · `return now + task.interval`
+源码见 [`server/schedule.ts#L108–111`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/schedule.ts#L108-L111) · `return now + task.interval`
 
 ### 用两次立即运行验证复用
 
@@ -1161,21 +1270,21 @@ RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
 
 > **实测**　Edge 演示在隔离服务里创建图中的任务并运行两次。脚本核对两条记录的打开按钮，确认它们带有相同的会话 ID。这次验证使用立即运行，没有等待日历日期到来。
 
-源码见 [`test/guide-screens.ts#L281–287`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/guide-screens.ts#L281-L287) · `assert.equal(await records.count()`
+源码见 [`test/guide-screens.ts#L274–280`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/guide-screens.ts#L274-L280) · `assert.equal(await records.count()`
 
 对于完全访问的已有会话，自动运行时按修改前询问处理，原权限设置不变。只读和计划限制继续生效。查看记录可回到对应会话，同一目标的重复执行仍分开显示。保留最近 50 条执行记录。重启时重置残留运行标记并记下中断。
 
-源码见 [`server/engine.ts#L1139–1144`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1139-L1144) · `if ((scheduled || jobWake)`
+源码见 [`server/engine.ts#L1164–1169`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1164-L1169) · `if ((scheduled || jobWake)`
 
-源码见 [`server/engine.ts#L304–317`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L304-L317) · `task.receipts =`
+源码见 [`server/engine.ts#L310–323`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L310-L323) · `task.receipts =`
 
-源码见 [`test/app.test.ts#L703–721`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L703-L721) · `automatic due delivery`
+源码见 [`test/app.test.ts#L951–969`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L951-L969) · `automatic due delivery`
 
 > **提示**　用未来的触发时间保存任务并点两次立即运行，每次等上一轮完成。对比查看记录中的会话 ID，可以检查是否复用。调度器在单个服务内运行，同一数据目录只启动一个实例。
 
 试完记得暂停或删除练习任务。暂停只阻止下一次自动触发，历史会话仍保留。若创建目标或运行前检查失败，服务可能只保存 `task.error`。这时要先看任务行上的错误，不能只看执行记录条数。
 
-源码见 [`server/engine.ts#L314–320`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L314-L320) · `task.error = e.message`
+源码见 [`server/engine.ts#L320–326`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L320-L326) · `task.error = e.message`
 
 [回到目录](#从这里开始)
 
@@ -1192,9 +1301,9 @@ RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
 | 角色 | 通过模式菜单或固定入口选择 | 修改会话角色提示 |
 | MCP | 探测或允许该工具的会话启动 | 启动指定进程并读取可用工具 |
 
-源码见 [`shared/catalog.ts#L12–26`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/shared/catalog.ts#L12-L26) · `const catalog`
+源码见 [`shared/catalog.ts#L12–26`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/shared/catalog.ts#L12-L26) · `const catalog`
 
-源码见 [`server/engine.ts#L543–552`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L543-L552) · `Read a workspace skill`
+源码见 [`server/engine.ts#L549–558`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L549-L558) · `Read a workspace skill`
 
 ### MCP 握手与执行
 
@@ -1207,9 +1316,9 @@ MCP 是工作台和外部工具进程之间交换请求的协议。此处使用 
 
 服务端通过标准输入输出传递 JSON-RPC。先 initialize，再发送初始化完成通知并请求 tools/list。根据工具规格生成 Pi 工具。调用模型请求的 MCP 工具时发送 tools/call。配置中不要直接写入可共享的密钥。
 
-源码见 [`server/process.ts#L274–286`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L274-L286) · `await call("initialize"`
+源码见 [`server/process.ts#L274–286`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L274-L286) · `await call("initialize"`
 
-源码见 [`server/engine.ts#L1093–1111`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1093-L1111) · `const name = "mcp__`
+源码见 [`server/engine.ts#L1118–1136`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1118-L1136) · `const name = "mcp__`
 
 ### 探测成功，为什么模型仍然用不了？
 
@@ -1222,17 +1331,17 @@ MCP 是工作台和外部工具进程之间交换请求的协议。此处使用 
 
 连接以插件 ID 和当前工作目录组合为键。首次连接会派生子进程，后续连接可复用。每个请求分配递增 ID，回包按 ID 找到等待它的函数。初始化和列表请求各有 10 秒期限，工具执行为 90 秒。超时会发送取消通知并移除等待项，外部程序已经产生的副作用需要另外核实。
 
-源码见 [`server/process.ts#L216–227`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L216-L227) · `const key = spec.id + "@"`
+源码见 [`server/process.ts#L216–227`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L216-L227) · `const key = spec.id + "@"`
 
-源码见 [`server/process.ts#L240–252`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/process.ts#L240-L252) · `method === "tools/call"`
+源码见 [`server/process.ts#L240–252`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/process.ts#L240-L252) · `method === "tools/call"`
 
-源码见 [`server/engine.ts#L1106–1115`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1106-L1115) · `const result = await conn.call`
+源码见 [`server/engine.ts#L1131–1140`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1131-L1140) · `const result = await conn.call`
 
 ### 网页搜索与查看
 
 设置中支持 SearXNG 请求地址、结果数量、搜索次数和独立开关。查询前显示主机及关键词。网页正文工具要求确认 URL，禁止自动跳转且限制读取量。浏览器面板为单独的 HTTPS 沙盒 iframe，目标站点可拒绝嵌入。
 
-源码见 [`server/engine.ts#L924–943`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L924-L943) · `const endpoint = settings.searchUrl`
+源码见 [`server/engine.ts#L949–968`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L949-L968) · `const endpoint = settings.searchUrl`
 
 > **注意**　仅在本机配置可信 MCP 程序。探测本身已经会启动进程。自动化验证使用测试用 stdio 服务，未代表全部第三方协议或外网搜索服务。
 
@@ -1292,34 +1401,36 @@ npm run real
 npm run smoke
 npm run verify-write
 npm run verify-jobs
+npm run verify-team
 # 已在本机配置 Codex 时
 npm run verify-codex
 npm run verify-codex-job
+npm run verify-codex-team
 ```
 
-> **实测**　Windows 上的 30 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。
+> **实测**　Windows 上的 33 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。
 
 ### 模型调用了 read，为什么回答为空？
 
 曾有一次 Qwen2.5 请求得到空的工具文本。该次未记录参数，不能归因到某一个模型参数。检查代码时发现显式 limit=0 会让原有切片始终为空，已单独修复和回归。现在零值使用默认行数，起点超出文件行数时会提示重试。真模型检查打印 read 参数，仍要求返回文件内真实编号。
 
-源码见 [`server/engine.ts#L473–492`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L473-L492) · `Read a UTF-8 workspace`
+源码见 [`server/engine.ts#L479–498`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L479-L498) · `Read a UTF-8 workspace`
 
-源码见 [`test/app.test.ts#L148–159`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L148-L159) · `a model supplying explicit zero`
+源码见 [`test/app.test.ts#L149–160`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L149-L160) · `a model supplying explicit zero`
 
 ### 浏览器和进程级回归
 
 浏览器脚本使用新的临时工作区，安装目录插件、创建自动化、预览 DOCX、验证交互终端回显与重新接管，再核验文件回复、右键菜单、轨迹、反馈和团队板。390 像素宽度的断言检查横向溢出，没有覆盖所有移动设备。
 
-源码见 [`test/browser.ts#L153–160`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/browser.ts#L153-L160) · `const second = await`
+源码见 [`test/browser.ts#L153–160`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/browser.ts#L153-L160) · `const second = await`
 
-源码见 [`test/browser.ts#L234–244`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/browser.ts#L234-L244) · `width: 390`
+源码见 [`test/browser.ts#L234–244`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/browser.ts#L234-L244) · `width: 390`
 
 进程重启测试在相同数据目录重新启动 Node 服务。MCP 使用本机受控 stdio 测试程序。自动化中的 HTTP 模型夹具可以稳定覆盖拒绝、允许、冲突和取消，真实模型通过独立命令验证。
 
-源码见 [`test/app.test.ts#L533–544`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L533-L544) · `restart keeps session history`
+源码见 [`test/app.test.ts#L781–792`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L781-L792) · `restart keeps session history`
 
-源码见 [`test/app.test.ts#L550–560`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/app.test.ts#L550-L560) · `MCP stdio discovery`
+源码见 [`test/app.test.ts#L798–808`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L798-L808) · `MCP stdio discovery`
 
 ### 审批和撤销能否真正改变磁盘？
 
@@ -1327,15 +1438,31 @@ npm run verify-codex-job
 
 写入测试选用精简模式和修改前询问。仅在审批类型、文件路径和随机内容符合本次预期时点击对应审批按钮。模型换行、解释性内容或改用其他工具都会导致验证失败。
 
-源码见 [`test/real-write.ts#L44–61`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/real-write.ts#L44-L61) · `assert.equal(req.kind`
+源码见 [`test/real-write.ts#L44–61`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real-write.ts#L44-L61) · `assert.equal(req.kind`
 
 ### 怎样证明模型确实使用了后台命令？
 
 verify-codex-job 在临时工作区生成随机值。脚本只批准一次与预期完全相同的文件读取命令，检查后台状态、job_id、job_output 返回文本、退出码、最终模型与回答。模型可以拒绝或偏离提示，任一断言失败都会使脚本退出。
 
-源码见 [`test/real-job.ts#L36–45`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/real-job.ts#L36-L45) · `const allow =`
+源码见 [`test/real-job.ts#L36–45`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real-job.ts#L36-L45) · `const allow =`
 
-源码见 [`test/real-job.ts#L54–67`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/real-job.ts#L54-L67) · `const jobId =`
+源码见 [`test/real-job.ts#L54–67`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real-job.ts#L54-L67) · `const jobId =`
+
+### 怎样复验多人认领与版本冲突？
+
+npm test 用本机 HTTP 夹具启动直属子会话，让主会话和子会话同时提交同一版本，要求一次成功、一次冲突。另一项测试写入旧格式数据库，重启后完成前置任务，再重启一次检查下游是否就绪。
+
+源码见 [`test/app.test.ts#L226–252`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/app.test.ts#L226-L252) · `test("legacy single dependencies`
+
+npm run verify-team 在 Edge 中建立三个任务，验证多项前置、范围提醒、筛选、指派和删除。打开编辑页后另一个客户端先保存，浏览器必须拒绝旧版本并保留输入。脚本还会切换到 390 像素视口，核对会话侧栏、关闭和重新开启协作。
+
+源码见 [`test/team-browser.ts#L57–73`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/team-browser.ts#L57-L73) · `await page.locator("#formError")`
+
+npm run verify-codex-team 需要本地已登录的 Codex 和 PI_CODEX_MODEL，会消耗模型额度。脚本只把随机编号放进任务说明，提示中没有答案。实测 gpt-6.3-astra 先列出任务、按 ID 读取，再认领、完成。校验了最终回复中的编号、主会话负责人、completed 状态和 v3。用户界面截图独立生成。
+
+源码见 [`test/real-team.ts#L18–37`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/real-team.ts#L18-L37) · `const code = "TEAM-"`
+
+[返回团队任务板](#team)
 
 [回到目录](#从这里开始)
 
@@ -1345,9 +1472,9 @@ verify-codex-job 在临时工作区生成随机值。脚本只批准一次与预
 
 容器模板采用两阶段构建。构建阶段锁定依赖并编译前端，运行阶段在 Node 24 镜像中使用非 root 用户和 tini。Compose 只在宿主机回环地址发布服务端口，工作区和数据目录各有一个命名卷。
 
-源码见 [`Dockerfile#L1–20`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/Dockerfile#L1-L20) · `FROM node:`
+源码见 [`Dockerfile#L1–20`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/Dockerfile#L1-L20) · `FROM node:`
 
-源码见 [`compose.yaml#L6–24`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/compose.yaml#L6-L24) · `ports:`
+源码见 [`compose.yaml#L6–24`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/compose.yaml#L6-L24) · `ports:`
 
 ### 先区分主机目录和容器卷
 
@@ -1394,7 +1521,7 @@ docker compose ps
 
 > **注意**　交付环境没有 Docker 引擎。上面是部署和验收步骤，未执行镜像构建或容器重启。ci/verify.yml 保留为手动模板，未启用 GitHub Actions，也没有扩大 GitHub 授权。
 
-源码见 [`ci/verify.yml#L22–34`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/ci/verify.yml#L22-L34) · `docker compose up`
+源码见 [`ci/verify.yml#L22–34`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/ci/verify.yml#L22-L34) · `docker compose up`
 
 [回到目录](#从这里开始)
 
@@ -1422,15 +1549,15 @@ docker compose ps
 
 `guide.json` 保存章节、演示条件、图片说明和定位信息。repo-guide 负责导读、搜索、章节跳转、关系图和离线索引。项目脚本再把 PNG 嵌入单页，更新 ZIP，并给 GitHub 输出含相对图片链接、Mermaid 图和静态对照表的 Markdown。
 
-源码见 [`scripts/guide-build.ts#L5–13`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/scripts/guide-build.ts#L5-L13) · `const script =`
+源码见 [`scripts/guide-build.ts#L5–13`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/scripts/guide-build.ts#L5-L13) · `const script =`
 
-源码见 [`scripts/guide-figures.ts#L92–110`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/scripts/guide-figures.ts#L92-L110) · `const bytes = readFileSync(path)`
+源码见 [`scripts/guide-figures.ts#L92–110`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/scripts/guide-figures.ts#L92-L110) · `const bytes = readFileSync(path)`
 
 只改文字时，用现有截图即可。若界面操作有变化，先运行 `npm run docs:screens`，检查 `assets/guide` 中的目标控件、标号和演示数据，再构建。图片插入位置取自章节的 figures 数组。修改小节标题时也要同步修改其中的 heading。
 
-源码见 [`scripts/guide-markdown.ts#L57–75`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/scripts/guide-markdown.ts#L57-L75) · `function block(`
+源码见 [`scripts/guide-markdown.ts#L57–75`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/scripts/guide-markdown.ts#L57-L75) · `function block(`
 
-源码见 [`server/docs.ts#L13–29`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/docs.ts#L13-L29) · `export function serveDocs`
+源码见 [`server/docs.ts#L13–29`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/docs.ts#L13-L29) · `export function serveDocs`
 
 **PowerShell · 使用已安装的 repo-guide**
 
@@ -1443,13 +1570,13 @@ npm test
 
 浏览器测试从工作台菜单进入页面，逐章确认标题和可见正文，再对磁盘上的 HTML 做同样检查。服务测试检查未登录提示、只读文字入口、未知路径响应和 ZIP 内网页一致性。
 
-源码见 [`test/docs.ts#L39–61`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/docs.ts#L39-L61) · `for (const doc of [online, offline])`
+源码见 [`test/docs.ts#L39–61`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/docs.ts#L39-L61) · `for (const doc of [online, offline])`
 
-源码见 [`test/integration.test.ts#L39–55`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/integration.test.ts#L39-L55) · `docs require login`
+源码见 [`test/integration.test.ts#L39–55`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/integration.test.ts#L39-L55) · `docs require login`
 
 构建脚本默认在 `~/.codex/skills/repo-guide/scripts/build.py` 查找生成器。其他安装位置可用 `REPO_GUIDE_BUILDER` 指向 build.py。`PYTHON` 可指定解释器。阅读生成好的网页不需要安装 Python 或技能。
 
-源码见 [`test/docs.ts#L59–75`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/test/docs.ts#L59-L75) · `const images = doc.locator`
+源码见 [`test/docs.ts#L59–75`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/test/docs.ts#L59-L75) · `const images = doc.locator`
 
 [回到目录](#从这里开始)
 
@@ -1468,9 +1595,9 @@ npm test
 | 5 | 写入前比较旧内容并请求审批 | 拒绝不落盘，外部编辑后不能覆盖 |
 | 6 | 接入终端、任务和插件 | 两个标签页不能同时向同一终端写入 |
 
-源码见 [`server/main.ts#L119–131`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/main.ts#L119-L131) · `async function api(`
+源码见 [`server/main.ts#L119–131`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/main.ts#L119-L131) · `async function api(`
 
-源码见 [`server/engine.ts#L1137–1152`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L1137-L1152) · `async run(id:`
+源码见 [`server/engine.ts#L1162–1177`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L1162-L1177) · `async run(id:`
 
 ### 以新增一个只读工具为例
 
@@ -1490,9 +1617,9 @@ npm test
 
 | 起点 | 终点 | 条件与变化 | 源码 |
 | --- | --- | --- | --- |
-| 注册工具 | 构造调用参数 | 工具名称、参数形状和必填字段决定模型能发出什么请求。 | [`server/engine.ts#L48–65`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L48-L65) · `function tool(` |
-| 执行结果 | 文本消息 | 通用适配器把普通返回值序列化，过长时截断。 | [`server/engine.ts#L67–79`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/server/engine.ts#L67-L79) · `const data = await fn` |
-| 消息列表 | 可展开结果 | 页面从工具消息读取名字、错误标记和正文。 | [`web/app.ts#L839–848`](https://github.com/baozibz/pi-dsh-web/blob/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4/web/app.ts#L839-L848) · `if (m.role === "toolResult")` |
+| 注册工具 | 构造调用参数 | 工具名称、参数形状和必填字段决定模型能发出什么请求。 | [`server/engine.ts#L54–71`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L54-L71) · `function tool(` |
+| 执行结果 | 文本消息 | 通用适配器把普通返回值序列化，过长时截断。 | [`server/engine.ts#L73–85`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/server/engine.ts#L73-L85) · `const data = await fn` |
+| 消息列表 | 可展开结果 | 页面从工具消息读取名字、错误标记和正文。 | [`web/app.ts#L909–918`](https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95/web/app.ts#L909-L918) · `if (m.role === "toolResult")` |
 
 测试时让同一个夹具分别调用合法文件、缺失文件和被禁止的路径。检查服务返回的内容、历史里对应的工具消息以及浏览器里展开后的文字。这样可以分辨错误来自注册、执行还是渲染。
 
@@ -1508,7 +1635,7 @@ npm test
 | 会话内后台工作 | Jobs 按工作区和会话管理进程，notifyOwner 投递完成信息 | 上游分开控制运行中和结束后的保留字节数。Pi 按字符位置保留末尾一段，主会话空闲时处理通知。 |
 | 自动化日历与投递 | nextTime 算下一次，runTask 绑定目标，SQLite 保留记录 | 已有会话、首次新建后复用、每次新建均可选。Pi 还提供分钟间隔与 Cron，所有日历组合尚未逐一比对。 |
 | 子代理控制 | ChildAgents 维护名称、报告与等待者 | 子会话只读且限直属一层。名称相同的其他主会话成员不能互相发消息。 |
-| 团队共享任务 | writeItem 在主会话内检查负责人和前置链 | 一项任务只能指定一项直接依赖。上游的多项依赖、并发版本检查和写入范围没有完整移植。 |
+| 团队共享任务 | teamTask 处理四个工具和八个动作，inspectBoard 计算就绪和重叠 | 支持多项前置、版本检查和范围提示。成员限主会话及其直属子会话，使用 SQLite 会话快照，未重放上游的完整事件日志。 |
 | Office 处理 | web/preview.ts 在浏览器提取文字和单元格 | 可在页面核对文字，不能要求模型用上游文档工具做格式转换、重算或高保真渲染。 |
 
 例如要把后台任务从内存改为可恢复记录，先分别定义三个结果。重启后能查看历史输出、能识别上次任务被中断、能继续控制原来的进程，这三件事需要不同的验收步骤。当前实现只保证在同一服务进程内刷新后能重新查看。

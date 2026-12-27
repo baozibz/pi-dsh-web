@@ -79,7 +79,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | --- | --- |
 | 会话 | 流式输出、思考与工具轨迹、停止、排队、插入、搜索、置顶、归档、分支、回退、重试、压缩、导出 Markdown |
 | 工作区 | 新建目录、文件搜索、读写、图片、文档预览、按回合比对 Git 状态、查看差异、模型修改撤销、交付文件 |
-| Agent | 五套预设、计划预览与执行、权限确认、目标续跑、团队任务依赖、待办、角色、异步只读委派、等待与回传、顺序工作流 |
+| Agent | 五套预设、计划预览与执行、权限确认、目标续跑、共享任务板、多项前置、版本冲突与写入范围提醒、待办、角色、异步只读委派、等待与回传、顺序工作流 |
 | 扩展 | 本地指令和技能、内置发现目录、MCP stdio 服务配置和探测、可选网页搜索 |
 | 自动化 | 单次、按分钟、Cron 或 RRULE。支持投递到已有会话、首次新建后复用、每次新建，保留最近 50 条运行记录 |
 | 后台任务 | 按会话查看、增量读取、等待、前台超时转后台、停止和完成通知。刷新保留，重启服务后丢失任务记录 |
@@ -87,6 +87,12 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、网页工具、用量、快捷键录制和设备撤销 |
 
 与原版的主要差异包括官方账号登录与云同步、远程设备桥接、官方插件市场和 Cordis 插件兼容、桌面原生浏览器及 Office 高保真渲染。Office 预览提取正文或单元格。导入仅恢复导出记录中当前分支的问答文本。工作流按顺序执行只读子会话。未实现完整的 DSH 事件日志、沙盒和所有插件协议。
+
+## 试用共享任务板
+
+在主会话输入 `/team`，点击「开启团队协作」。先添加「核对编号」和「确认格式」，再添加「更新报告」，把前两项都勾为前置。依次认领、完成前两项，观察第三张卡从「被阻塞」变成「可认领」。
+
+打开工作区面板的「会话」页可以跟踪进度。指派只更新负责人，需另外通知成员开始工作。多端同时编辑时，旧版本保存会被拒绝。详见[图解与模型工具示例](docs/README.md#team)和[上游行为核查](CORE-AUDIT.md#团队共享任务)。
 
 ## 中文图解手册
 
@@ -111,7 +117,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 若预览器显示空白，优先使用 [Markdown 正文](docs/README.md#docs)。章节、示例和源码定位都在其中。GitHub 源码链接需要网络和私有仓库访问权限。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 156 处源码定位，对应 [bf23c7b](https://github.com/baozibz/pi-dsh-web/commit/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4)。HTML 版可以点图放大，沿关系图跳章，切换权限、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 172 处源码定位，对应 [9f0e32b](https://github.com/baozibz/pi-dsh-web/commit/9f0e32bc93991d3426ba8f2f8f376da7e459fc95)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
@@ -134,18 +140,21 @@ npm run real
 npm run smoke
 npm run verify-write
 npm run verify-jobs
+npm run verify-team
 # 已启用 PI_CODEX_MODEL 时可执行
 npm run verify-codex
 npm run verify-codex-job
+npm run verify-codex-team
 ```
 
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
 - `npm run real` 实际调用本机 Ollama，默认使用 `qwen2.5:7b`，核对工具读取值和最终回答。
 - `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
 - `npm run verify-jobs` 用 Edge 检查会话隔离、输出、退出码、停止和刷新。`npm run verify-codex-job` 让 Codex 发起后台读取，用 `job_output` 取回随机值并验证任务 ID。测试只放行一次指定的文件读取命令。
+- `npm run verify-team` 在隔离工作区验证团队任务板、会话侧栏和多端编辑冲突。`npm run verify-codex-team` 调用真实 Codex 认领并完成任务，验证随机编号和版本变更，会消耗模型额度。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上通过 30 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
+本次在 Windows 和 Node.js 24.22 上通过 33 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[终端和 MCP](server/process.ts)、[后台任务](server/jobs.ts)、[日历规则](server/schedule.ts) 和 [子会话](server/agents.ts) 阅读实现。
 
