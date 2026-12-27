@@ -4,16 +4,18 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
-**[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+**[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [离线阅读与下载排查](docs/README.md#docs) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+
+**只想看文档？** 直接打开[图解手册](docs/README.md)，无需下载文件或启动服务。提示「未知文件格式（guide.zip）」时，页面可能正在尝试预览压缩包。可改用下方的[单页阅读](#选择阅读方式)。
 
 ![Pi 工作台首页](assets/home.png)
 
 ## 本地启动
 
-准备 Node.js 24.9 或更高版本、npm 和 Git。下面的克隆命令使用已登录的 GitHub CLI。使用本机 Codex 时可直接看 [Codex 配置](#使用已登录的-codex)。默认模型使用 Ollama 的 OpenAI 兼容接口。先用 `ollama list` 确认本机已有模型。未安装默认模型时可以运行 `ollama pull qwen2.5:7b`。若服务未运行，在另一个终端执行 `ollama serve`。
+准备 Node.js 24.9 或更高版本、npm 和 Git。公开仓库可以直接用 Git 克隆。使用本机 Codex 时可直接看 [Codex 配置](#使用已登录的-codex)。默认模型使用 Ollama 的 OpenAI 兼容接口。先用 `ollama list` 确认本机已有模型。未安装默认模型时可以运行 `ollama pull qwen2.5:7b`。若服务未运行，在另一个终端执行 `ollama serve`。
 
 ```sh
-gh repo clone baozibz/pi-dsh-web
+git clone https://github.com/baozibz/pi-dsh-web.git
 cd pi-dsh-web
 npm ci
 npm start
@@ -113,17 +115,24 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | --- | --- |
 | GitHub 和本地编辑器 | [完整中文手册](docs/README.md)，可直接阅读，无需运行脚本 |
 | 运行中的工作台 | 登录后点「更多 → 使用文档」，默认地址为 [本机导读](http://127.0.0.1:8787/docs/) |
-| 无网络环境 | 从本地直接打开 `docs/index.html`，或解压 [guide.zip](docs/guide.zip) 后双击其中的 `index.html` |
+| 离线单页 | 已克隆项目时，双击 `docs/index.html`。工作台的文档首页也可点「保存单页」，用浏览器打开下载的 `pi-dsh-guide.html` |
+| 完整离线包 | [下载 ZIP 原文件](https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip)，先解压，再打开 `index.html`。另外两个 JSON 文件供程序读取 |
 
-若预览器显示空白，优先使用 [Markdown 正文](docs/README.md#docs)。章节、示例和源码定位都在其中。GitHub 源码链接需要网络和私有仓库访问权限。
+单页包含全部正文和截图。没有安装工作台时，也可以在 PowerShell 中用下面的命令把单页保存到当前目录。GitHub 源码链接需要联网，公开仓库无需登录。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 172 处源码定位，对应 [9f0e32b](https://github.com/baozibz/pi-dsh-web/commit/9f0e32bc93991d3426ba8f2f8f376da7e459fc95)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+```powershell
+curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/index.html -o pi-dsh-guide.html
+```
+
+如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
+
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 175 处源码定位，对应 [8a06bd3](https://github.com/baozibz/pi-dsh-web/commit/8a06bd3221a2f307a451cd5427fb4520fa046867)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
 修改根目录的 `guide.json`，同步章节内容、引用、版本和图片说明。界面有改动时，先运行 `npm run docs:screens`，检查 `assets/guide`。这一步会重拍图片。仅改文字时无需运行。
 
-安装 repo-guide 后，在项目根目录执行以下命令。脚本默认从 `~/.codex/skills/repo-guide/scripts/build.py` 加载生成器。不同安装路径可用 `REPO_GUIDE_BUILDER` 指定。
+使用 Node.js 24.9 或更高的兼容版本并运行 `npm ci` 后，可直接执行 `npm run docs:check` 检查现成文件。更新网页和压缩包还需要 Python 3.9 或更高版本以及 repo-guide。在项目根目录执行以下命令。脚本默认从 `~/.codex/skills/repo-guide/scripts/build.py` 加载生成器。不同安装路径可用 `REPO_GUIDE_BUILDER` 指定。
 
 ```sh
 npm run docs:build

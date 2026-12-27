@@ -1,6 +1,6 @@
 # DSH Web 核心功能核查
 
-**当前仍有功能差异。** 本次实际跑通了后台命令、三种自动化投递、一层异步子会话和带版本检查的共享任务板。对照基准是 DeepSeek Harness [e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4)，本项目验证版本为 [9f0e32b](https://github.com/baozibz/pi-dsh-web/commit/9f0e32bc93991d3426ba8f2f8f376da7e459fc95)。本次检查读取上游源码，在 Pi 端跑测试。未运行两套产品的逐屏差分测试。
+**当前仍有功能差异。** 本次实际跑通了后台命令、三种自动化投递、一层异步子会话和带版本检查的共享任务板。对照基准是 DeepSeek Harness [e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4)，本项目验证版本为 [8a06bd3](https://github.com/baozibz/pi-dsh-web/commit/8a06bd3221a2f307a451cd5427fb4520fa046867)。本次检查读取上游源码，在 Pi 端跑测试。未运行两套产品的逐屏差分测试。
 
 先读[标准预设](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/presets/standard.patch.yml#L23)，再看具体工具注册、执行函数、服务状态和页面订阅。上游主配置中关闭的工具可能由预设重新启用。[145 个配置项](FEATURES.md)包含服务和配置覆盖，无法据此计算完成率。
 
@@ -72,6 +72,6 @@
 | `npm run smoke`、`npm run verify-write` | [Edge 与 Qwen3](test/browser.ts)实际执行日历任务并查看记录，检查终端、工具轨迹、刷新和窄屏，再[批准写入并撤销](test/real-write.ts)。 |
 | `npm run verify-team` | [Edge 任务板验收](test/team-browser.ts)覆盖多前置、范围重叠、旧版本保存、状态切换、会话侧栏、关闭后重开和 390 像素窄屏。 |
 | `npm run verify-codex-team` | [真实 Codex](test/real-team.ts)以只读文件权限执行列表、获取、认领和完成。核对了任务说明中的随机编号、最终负责人和 v3。 |
-| `npm run verify-docs` | [导读检查](test/docs.ts)从工作台入口和离线文件分别逐章检查正文。 |
+| `npm run verify-docs` | [导读检查](test/docs.ts)实际下载 HTML 和 ZIP，比对原始文件与解压内容，在浏览器中逐章检查在线版、离线版和无脚本正文。 |
 
 本次环境为 Windows，未实际运行 Linux 容器。Docker 和 CI 只保留模板。上游仓库只用作源码对照，构建与运行均不需要 DSH。

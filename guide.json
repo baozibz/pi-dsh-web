@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · 9f0e32b",
+  "version": "0.1.0 · 8a06bd3",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "9f0e32bc93991d3426ba8f2f8f376da7e459fc95",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/9f0e32bc93991d3426ba8f2f8f376da7e459fc95",
+  "revision": "8a06bd3221a2f307a451cd5427fb4520fa046867",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/8a06bd3221a2f307a451cd5427fb4520fa046867",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 9f0e32b，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
+  "scope": "本书对应 Pi DSH Web 的 8a06bd3，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
   "picks": [
     [
       "读出第一个编号",
@@ -35,7 +35,7 @@
         {
           "h3": "已有工作台可以直接开始"
         },
-        "本机服务已经启动时，打开 `http://127.0.0.1:8787/`。遇到登录框，使用项目根目录 `.env` 中的 `PI_TOKEN`。下面的例子使用默认工作区和一个只放练习数据的文件。",
+        "本机服务启动后，打开终端打印的完整地址。默认端口是 8787。手动打开首页遇到登录框时，填写服务当前使用的 PI_TOKEN。没配置固定令牌时，请回到启动终端打开带 #token= 的完整链接。不要把这个链接转发给别人。下面使用默认工作区和练习数据。",
         {
           "links": [
             [
@@ -174,11 +174,11 @@
         {
           "h3": "从仓库启动"
         },
-        "准备 Node.js 24.9 或更高的兼容版本，以及已获仓库权限的 GitHub CLI。已有本地仓库时，直接进入项目根目录。",
+        "准备 Git、Node.js 24.9 或更高的兼容版本和 npm。本仓库已公开，可直接克隆。已有本地仓库时，跳过前两条命令，在项目根目录检查 Node 版本并安装依赖。",
         {
           "code": [
             "PowerShell · 获取依赖",
-            "gh repo clone baozibz/pi-dsh-web\nSet-Location pi-dsh-web\nnode --version\nnpm ci"
+            "git clone https://github.com/baozibz/pi-dsh-web.git\nSet-Location pi-dsh-web\nnode --version\nnpm ci"
           ]
         },
         {
@@ -212,6 +212,7 @@
             ]
           ]
         },
+        "如果只想读文档，可以直接打开 docs/index.html。试用模型还需要一个可用的模型服务。默认兼容地址是本机 Ollama 的 http://127.0.0.1:11434/v1，默认模型为 qwen2.5:7b。用 ollama list 检查，缺少该模型时可执行 ollama pull qwen2.5:7b。选择 Codex 时可跳过 Ollama，按第 4 章准备 .env。",
         {
           "code": [
             "PowerShell · 启动与健康检查",
@@ -3795,49 +3796,104 @@
     },
     {
       "id": "docs",
-      "title": "打开文档为什么会看到空白页？",
+      "title": "文档显示空白或「未知文件格式」怎么办？",
       "group": "失败与验证",
       "blocks": [
-        "先确认打开位置。仓库的 HTML 文件预览、工作台提供的导读页面和解压后的离线文件有不同的运行环境。选择下面与当前入口对应的方式。",
+        "只想读正文，直接打开 GitHub 上的 docs/README.md。看到「未知文件格式（guide.zip）」时，先退出文件预览。这个提示本身无法判断压缩包是否损坏。下面按你手头的文件和设备选择入口。",
         {
           "table": [
             [
-              "打开位置",
-              "正确入口",
-              "检查方法"
+              "你在哪里打开",
+              "下一步",
+              "正常时会看到什么"
             ],
             [
-              "GitHub",
-              "仓库的 docs/README.md",
-              "应直接显示目录、章节、表格、代码和源码链接。"
+              "GitHub 或聊天内置浏览器",
+              "打开本项目的 docs/README.md，直接向下读",
+              "18 章目录、截图、示例和源码入口。无需启动工作台。"
             ],
             [
-              "本机工作台",
-              "登录后点更多 → 使用文档",
-              "打开 /docs/，切换章节后地址以 #c- 和章节 ID 结尾。"
+              "已经克隆了仓库",
+              "用 Edge、Chrome 或其他现代浏览器打开 docs/index.html",
+              "带前言和目录的交互手册。打开本地文件无需登录。"
             ],
             [
-              "不执行脚本的预览器",
-              "打开 docs/README.md",
-              "正文无需 JavaScript，仍能看到源码定位。"
+              "已启动工作台",
+              "登录后点「更多 → 使用文档」，在文档首页选「保存单页」",
+              "下载 pi-dsh-guide.html。只复制这一个文件就能脱机阅读。"
             ],
             [
-              "离线导读",
-              "先将 guide.zip 解压，再打开 index.html",
-              "点击前言和目录，搜索 createAgent。"
+              "下载到 guide.zip",
+              "Windows 右键「全部解压」，macOS 双击解压，再用浏览器打开解压目录中的 index.html",
+              "网页、guide.json、agent-map.json 和默认隐藏的 .nojekyll。后面三个文件不用单独打开。"
             ],
             [
-              "登录已过期",
-              "重新登录，再打开 /docs/",
-              "仅服务首页的健康检查成功不能证明已登录。"
+              "下载到项目源码包",
+              "先解压项目，在项目目录下打开 docs/index.html",
+              "项目根目录还会有 package.json 和 server 等文件。"
+            ],
+            [
+              "登录工作台时返回 401",
+              "先回到工作台首页登录，再从菜单打开文档",
+              "登录状态恢复后可下载文件。GitHub 的公开手册与本机工作台分别控制访问。"
             ]
+          ]
+        },
+        {
+          "links": [
+            [
+              "在线阅读完整正文",
+              "https://github.com/baozibz/pi-dsh-web/blob/main/docs/README.md"
+            ],
+            [
+              "下载 ZIP 原文件",
+              "https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip"
+            ]
+          ]
+        },
+        {
+          "h3": "没有工作台，也不想安装解压工具"
+        },
+        "在一个空目录执行下列 PowerShell 命令，网络正常时会得到一个独立的 HTML 文件。直接把原始地址粘贴到浏览器时，有些浏览器会显示网页源码。下列命令会把内容保存为网页文件。打开后即使断网，也可以看截图和搜索正文。",
+        {
+          "code": [
+            "PowerShell · 只下载网页",
+            "curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/index.html -o pi-dsh-guide.html\nif ($LASTEXITCODE -eq 0) { Start-Process -FilePath .\\pi-dsh-guide.html }"
+          ]
+        },
+        {
+          "h3": "怎样区分预览器不支持和下载不完整？"
+        },
+        "如果文件管理器能正常解压，说明你已经拿到了可用的压缩包。不要把导读 ZIP 当成 DeepSeek 聊天记录导入。聊天导入功能会寻找 chat_sessions 目录，手册里没有这个目录。",
+        "如果系统也解压失败，先确认下载地址。GitHub 的 /blob/main/ 路径返回文件预览页，把那个网页保存成 .zip 仍然是 HTML。用下面的命令下载原始文件，先列出条目，再在新的临时目录中解压。",
+        {
+          "code": [
+            "PowerShell · 核对并解压到新目录",
+            "$work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))\n$zip = Join-Path $work.FullName \"guide.zip\"\ncurl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip -o $zip\nif ($LASTEXITCODE -ne 0) { throw \"下载失败，请先检查网络\" }\ntar.exe -tf $zip\nif ($LASTEXITCODE -ne 0) { throw \"下载的文件无法识别为压缩包\" }\nExpand-Archive -LiteralPath $zip -DestinationPath (Join-Path $work.FullName \"book\")\nStart-Process -FilePath (Join-Path $work.FullName \"book\\index.html\")"
+          ]
+        },
+        "已登录工作台时，保存单页和下载压缩包分别请求 /docs/download.html 与 /docs/guide.zip。服务用 Content-Disposition 指定附件文件名，直接发送生成好的文件。未登录时返回 401 和登录入口，避免把提示页当作下载文件。若刚更新源码却没有看到按钮，请重新启动服务并刷新文档首页。",
+        {
+          "source": [
+            "server/docs.ts",
+            36,
+            46,
+            "if (file === \"guide.zip\""
+          ]
+        },
+        {
+          "source": [
+            "test/docs.ts",
+            41,
+            69,
+            "const save = async"
           ]
         },
         {
           "h3": "怎样读图和查源码"
         },
-        "在工作台或离线 HTML 里点截图，可在对话框里放大。再次点图切换原始像素大小，按 Esc 关闭。关系图的节点可以跳章。权限、等待和调度示例用下拉菜单切换条件，所有选择都只在本地改变说明文字。",
-        "搜索 `job_output` 可以找到增量读取和验证步骤。搜索 `applyChange` 可以找到旧值比较和撤销。点源码定位会打开固定提交的 GitHub 行号。离线时可先看文件路径和检索短词，私有仓库链接需要登录并拥有访问权限。",
+        "在工作台或离线 HTML 里点截图，可在对话框里放大。再次点图切换原始像素大小，按 Esc 关闭。关系图的节点可以跳章。权限、团队任务认领、等待和调度示例用下拉菜单切换条件，所有选择都只在本地改变说明文字。",
+        "搜索 `job_output` 可以找到增量读取和验证步骤。搜索 `applyChange` 可以找到旧值比较和撤销。点源码定位会打开固定提交的 GitHub 行号。离线时可先看文件路径和检索短词，项目源码链接需要联网，公开仓库无需登录。",
         {
           "h3": "如何避免后续只更新其中一种格式"
         },
@@ -3881,12 +3937,12 @@
             "npm run docs:build\nnpm run docs:check\nnpm run verify-docs\nnpm test"
           ]
         },
-        "浏览器测试从工作台菜单进入页面，逐章确认标题和可见正文，再对磁盘上的 HTML 做同样检查。服务测试检查未登录提示、只读文字入口、未知路径响应和 ZIP 内网页一致性。",
+        "浏览器测试从工作台菜单进入手册，实际点击两个下载按钮。测试比较下载内容与磁盘文件，读取压缩包里的网页，禁用网络后逐章验证正文、截图、搜索、跳转和窄屏布局。另一次关闭 JavaScript 检查单页的 18 章正文是否仍可见。服务测试还覆盖了未登录请求、未知路径和下载响应头。",
         {
           "source": [
             "test/docs.ts",
-            39,
-            61,
+            73,
+            91,
             "for (const doc of [online, offline])"
           ]
         },
@@ -3902,9 +3958,18 @@
         {
           "source": [
             "test/docs.ts",
-            59,
-            75,
+            92,
+            108,
             "const images = doc.locator"
+          ]
+        },
+        "docs:check 会检查离线网页与 ZIP 是否一致、截图和 Markdown 是否同步、HTML 内部跳转是否有效，并逐条比对源码行号与检索短词。它会核对本地文件和 ZIP 下载地址格式，不会联网探测所有外部网站。",
+        {
+          "source": [
+            "scripts/guide-check.ts",
+            56,
+            95,
+            "export function checkLinks"
           ]
         }
       ]
@@ -4091,7 +4156,7 @@
         {
           "h3": "维护这份导读"
         },
-        "源码引用绑定到指定提交。更新时先检查新的调用点和测试，再修改 guide.json 里的 revision、blob 和引用范围。运行 `npm run docs:build` 后按文档维护章核验。离线网页保留定位和短词，没有嵌入完整私有源码。",
+        "源码引用固定到版本。修改实现后，先核对调用点与测试，再更新 guide.json 的 revision、blob 和行号。运行 npm run docs:build 之后按第 17 章复验。离线网页包含源码路径、行号和检索短词，阅读完整源码需打开 GitHub 链接或查看本地仓库。",
         {
           "links": [
             [
