@@ -4,13 +4,13 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
-**[在线阅读中文手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+**[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [下载离线导读](https://github.com/baozibz/pi-dsh-web/raw/refs/heads/main/docs/guide.zip) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
 
 ![Pi 工作台首页](assets/home.png)
 
 ## 本地启动
 
-准备 Node.js 24.9 或更高版本、npm、Git。默认模型使用 Ollama 的 OpenAI 兼容接口。先用 `ollama list` 确认本机已有模型。未安装默认模型时可以运行 `ollama pull qwen2.5:7b`。若服务未运行，在另一个终端执行 `ollama serve`。
+准备 Node.js 24.9 或更高版本、npm 和 Git。下面的克隆命令使用已登录的 GitHub CLI。使用本机 Codex 时可直接看 [Codex 配置](#使用已登录的-codex)。默认模型使用 Ollama 的 OpenAI 兼容接口。先用 `ollama list` 确认本机已有模型。未安装默认模型时可以运行 `ollama pull qwen2.5:7b`。若服务未运行，在另一个终端执行 `ollama serve`。
 
 ```sh
 gh repo clone baozibz/pi-dsh-web
@@ -37,7 +37,7 @@ npm start
 
 ### 使用本地模型或兼容 API
 
-复制 [.env.example](.env.example) 为 `.env`，按需填入下列变量。已有系统环境变量优先。也可在左下角「更多 → 模型与密钥」添加模型并测试连接。
+没有 `.env` 时，先复制 [.env.example](.env.example) 为 `.env`。已有 `.env` 时保留原配置，按需更新下列变量。已有系统环境变量优先。也可在左下角「更多 → 模型与密钥」添加模型并测试连接。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -88,7 +88,20 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 与原版的主要差异包括官方账号登录与云同步、远程设备桥接、官方插件市场和 Cordis 插件兼容、桌面原生浏览器及 Office 高保真渲染。Office 预览提取正文或单元格。导入仅恢复导出记录中当前分支的问答文本。工作流按顺序执行只读子会话。未实现完整的 DSH 事件日志、沙盒和所有插件协议。
 
-## 中文实现导读
+## 中文图解手册
+
+用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 10 张工作台截图，图上的数字对应下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
+
+| 想解决的问题 | 从这里开始 |
+| --- | --- |
+| 怎么确认模型真的读过文件？ | [读出第一个编号](docs/README.md#start) · [工具调用和返回值](docs/README.md#engine) |
+| 允许一次会写入什么，能撤销吗？ | [权限选择](docs/README.md#profiles) · [逐行看差异与冲突](docs/README.md#files) |
+| 页面刷新后，哪些内容还在？ | [事件与重连](docs/README.md#browser) · [历史和压缩](docs/README.md#history) |
+| 关闭侧栏会终止后台命令吗？ | [后台任务、等待和停止](docs/README.md#terminal) |
+| 如何复用子会话或定时运行？ | [异步委派与依赖](docs/README.md#team) · [自动化与执行记录](docs/README.md#automation) |
+| 遇到空回复、审批等待或任务不见了？ | [按症状排查](docs/README.md#checks) |
+
+### 选择阅读方式
 
 | 阅读环境 | 入口 |
 | --- | --- |
@@ -98,22 +111,16 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 若预览器显示空白，优先使用 [Markdown 正文](docs/README.md#docs)。章节、示例和源码定位都在其中。GitHub 源码链接需要网络和私有仓库访问权限。
 
-导读由 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章、108 处源码定位。版本固定在 [8fae72f](https://github.com/baozibz/pi-dsh-web/commit/8fae72f5fa33e70906b1fa54c13c63d8710b7e8a)。[功能对照表](FEATURES.md) 另列上游 Web 配置的 145 个 ID，区分实际适配、替换、部分实现和未提供的能力。这些 ID 包含基础组件、覆盖行和禁用行。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 156 处源码定位，对应 [bf23c7b](https://github.com/baozibz/pi-dsh-web/commit/bf23c7b46d2b6bedee66fa65b7824eff600f4eb4)。HTML 版可以点图放大，沿关系图跳章，切换权限、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
-| 目的 | 导读章节 |
-| --- | --- |
-| 快速运行、登录和 [Codex 配置](docs/README.md#codex) | 第 1–4 章 |
-| 查阅 [HTTP 示例](docs/README.md#http)、Pi 事件、预设、审批和文件 | 第 5–9 章 |
-| 理解历史、团队工作流、终端、任务和 MCP | 第 10–14 章 |
-| 验证模型、查看容器模板、[排查空白页](docs/README.md#docs) 和核对差异 | 第 15–18 章 |
+### 更新手册
 
-使用已安装的 repo-guide 更新文档时，先修改根目录 `guide.json` 中的版本和引用，然后在项目根目录运行以下命令。示例采用 Codex 默认技能目录。
+修改根目录的 `guide.json`，同步章节内容、引用、版本和图片说明。界面有改动时，先运行 `npm run docs:screens`，检查 `assets/guide`。这一步会重拍图片。仅改文字时无需运行。
 
-```powershell
-$builder = "$HOME/.codex/skills/repo-guide/scripts/build.py"
-python -X utf8 $builder guide.json . docs --check
-python -X utf8 $builder guide.json . docs
-npm run docs:markdown
+安装 repo-guide 后，在项目根目录执行以下命令。脚本默认从 `~/.codex/skills/repo-guide/scripts/build.py` 加载生成器。不同安装路径可用 `REPO_GUIDE_BUILDER` 指定。
+
+```sh
+npm run docs:build
 npm run docs:check
 npm run verify-docs
 ```
