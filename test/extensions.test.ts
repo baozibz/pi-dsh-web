@@ -113,16 +113,27 @@ test("local TypeScript package scans without evaluation, changes atomically, and
   );
   assert.equal((await info()).config.size, 4);
   assert.equal((await info()).running, true);
+  const originalProfiles = (await info()).profiles;
+  const manifest = join(folder, "plugin.json");
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(manifest, "utf8")),
+      profiles: ["batch"],
+    }),
+  );
   writeFileSync(entry, "throw Error('bad version')");
   await assert.rejects(change("reload"), /重新扫描/);
   await scan();
   assert.equal((await info()).changed, true);
   await assert.rejects(change("reload"), /bad version/);
+  assert.deepEqual((await info()).profiles, originalProfiles);
   assert.equal((await info()).commands[0].prompt, "one");
   assert.match((await info()).error, /bad version/);
   writeFileSync(entry, code("two"));
   await scan();
   await change("reload");
+  assert.deepEqual((await info()).profiles, ["batch"]);
   assert.equal((await info()).commands[0].prompt, "two");
   assert.equal((await info()).error, undefined);
   assert.equal(log(), "importimportimportstop");

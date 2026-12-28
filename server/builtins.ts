@@ -52,7 +52,7 @@ export const builtins = [
   define(
     "shell",
     "命令与后台任务",
-    "运行命令，查询输出和终止后台任务。精简模式只提供前台命令。",
+    "运行命令，查询输出和终止后台任务。精简模式只保留命令工具。",
     [...normal, "minimal"],
     (engine, s, root) => [
       tool(

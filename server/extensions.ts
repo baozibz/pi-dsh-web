@@ -53,7 +53,7 @@ export class Extensions {
     const p = this.packages.get(id);
     return !!p && appliesTo(this.setting(p), s.profile);
   }
-  list(): ExtensionInfo[] {
+  list(prepareReload = false): ExtensionInfo[] {
     return Array.from(this.packages.values(), (p) => {
       const saved = this.setting(p);
       const rt = this.live.get(saved.id);
@@ -70,7 +70,7 @@ export class Extensions {
         changed,
         error,
       };
-      if (changed && !p.error) {
+      if (changed && !p.error && (!running || prepareReload)) {
         info.profiles = saved.profiles.filter((x) =>
           p.spec.available.includes(x),
         );
@@ -181,7 +181,7 @@ export class Extensions {
       check(saved.enabled && p.entry, "请先启用本地插件");
     if (action === "configure" && saved.enabled)
       check(saved.revision === p.revision, "请先重新加载更新后的插件");
-    const current = this.list().find((x) => x.id === id);
+    const current = this.list(true).find((x) => x.id === id);
     const next: ExtensionSetting = {
       id,
       revision: p.revision,
