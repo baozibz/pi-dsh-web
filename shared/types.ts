@@ -16,7 +16,9 @@ export interface ModelConfig {
   vision?: boolean;
   reasoning?: boolean;
 }
+export type Backend = "pi" | "opencode";
 export interface Options {
+  backend?: Backend;
   profile?: import("./catalog.ts").Profile;
   sessionFeedback?: string;
   model: string;
@@ -97,6 +99,7 @@ export interface JobInfo {
   dropped: number;
 }
 export interface Task {
+  backend?: Backend;
   id: string;
   name: string;
   space: string;
@@ -170,6 +173,7 @@ export interface Approval {
   detail: string;
 }
 export interface State {
+  openCodeEnabled: boolean;
   jobCounts: Record<string, { running: number; total: number }>;
   models: (Omit<ModelConfig, "key"> & { secured: boolean })[];
   spaces: Workspace[];

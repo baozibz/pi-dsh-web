@@ -27,6 +27,8 @@
 | 浏览器 ↔ 终端 | `/api/terminals` 管理实例，WebSocket `/terminal` 传按键和回显 | 检查设备、工作区和当前持有写权限的标签页 |
 | Pi ↔ 模型 | 系统提示、历史、工具定义、工具结果和模型回复 | 查模型来源、认证、端点和会话错误。文件工具返回的内容可能进入后续模型请求 |
 
+图中的 Pi 是默认执行后端。输入框上方切到 **OpenCode** 后，[Engine.run](server/engine.ts) 将本轮工具和模型配置交给 [OpenCodeAgent](server/opencode.ts)。OpenCode CLI 通过 ACP 接收提示，经[本机桥接服务](server/opencode-bridge.ts)请求模型和分派工具。工作台保留原始历史、凭据、审批和后台进程。详见[从 read 请求到编号回显的时序图](OPENCODE.md#一次读取经过哪些进程)。
+
 **从代码跟一次请求。** [网页输入与事件](web/app.ts) → [HTTP 路由与认证](server/main.ts) → [Engine.run](server/engine.ts) → [createAgent](server/models.ts)。终端的另一条路径在 [process.ts](server/process.ts)。更多细节见[启动与通信](docs/README.md#map)。
 
 <a id="sequence"></a>

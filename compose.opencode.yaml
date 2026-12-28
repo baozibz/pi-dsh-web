@@ -1,0 +1,11 @@
+services:
+  pi-web:
+    environment:
+      PI_OPENCODE_BIN: /usr/local/bin/opencode
+    volumes:
+      - type: bind
+        source: ${OPENCODE_LINUX_BIN:?Set OPENCODE_LINUX_BIN to an executable Linux OpenCode binary}
+        target: /usr/local/bin/opencode
+        read_only: true
+        bind:
+          create_host_path: false

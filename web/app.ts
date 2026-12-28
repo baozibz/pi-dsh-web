@@ -367,6 +367,10 @@ const byId = <K extends "spaces" | "models" | "plugins" | "sessions" | "tasks">(
 const hasRun = () => current().status === "running";
 function resetDraft() {
   draft = {
+    backend:
+      state.openCodeEnabled && localStorage.backend === "opencode"
+        ? "opencode"
+        : "pi",
     model:
       state.models.find((x) => x.id === localStorage.model)?.id ||
       state.models[0].id,
@@ -722,6 +726,14 @@ function selectors() {
   html(
     "#selectors",
     (!sid ? btn("chooseSpace", spaceOf(space).name, "folder-open") : "") +
+      btn(
+        "backend",
+        s.backend === "opencode" ? "OpenCode" : "Pi",
+        "cpu",
+        "",
+        "",
+        "切换执行后端",
+      ) +
       btn(
         "mode",
         s.mode === "plan"
@@ -1558,6 +1570,14 @@ function renderPage() {
     let body = "";
     if (prefsTab === "models")
       body =
+        entry(
+          "cpu",
+          "执行后端",
+          state.openCodeEnabled
+            ? "Pi 和 OpenCode 可选 · 在输入框上方切换"
+            : "Pi 可用 · OpenCode 尚未配置",
+          btn("backendHelp", "接入说明", "info", "", "outline"),
+        ) +
         state.models
           .map((m) =>
             entry(
@@ -1576,7 +1596,8 @@ function renderPage() {
                     btn("unmodel", "", "trash-2", m.id, "danger", "移除")),
             ),
           )
-          .join("") + btn("modelForm", "添加模型", "plus", "", "outline");
+          .join("") +
+        btn("modelForm", "添加模型", "plus", "", "outline");
     if (prefsTab === "general")
       body =
         select(
@@ -1752,7 +1773,18 @@ function taskDialog(id: string) {
       ],
       t.target || "new",
     ) +
-    select("目标会话 · 沿用该会话模型", "targetSession", [], "") +
+    select("目标会话 · 沿用该会话的后端和模型", "targetSession", [], "") +
+    select(
+      "执行后端",
+      "backend",
+      [
+        { id: "pi", name: "Pi" },
+        ...(state.openCodeEnabled || t.backend === "opencode"
+          ? [{ id: "opencode", name: "OpenCode" }]
+          : []),
+      ],
+      id ? t.backend || "pi" : current().backend || "pi",
+    ) +
     select("模型", "model", state.models, t.model || current().model) +
     select(
       "运行方式",
@@ -1792,6 +1824,7 @@ function taskDialog(id: string) {
       name: a.name,
       prompt: a.prompt,
       model: a.model,
+      backend: a.backend,
       space: a.space,
       cron: a.kind === "cron" ? a.cron : "",
       zone: a.zone,
@@ -1839,6 +1872,7 @@ function taskDialog(id: string) {
     dest.parentElement.hidden = target.value !== "this_session";
     dest.required = target.value === "this_session";
     $("[name=model]").parentElement.hidden = target.value === "this_session";
+    $("[name=backend]").parentElement.hidden = target.value === "this_session";
   };
   workspace.onchange = target.onchange = syncDest;
   syncDest();
@@ -3557,6 +3591,33 @@ async function action(
       el,
       state.spaces.map((w) => ["new", w.name, "folder", w.id]),
     );
+  if (act === "backend")
+    return menu(el, [
+      ["setBackend", "Pi", s.backend !== "opencode" ? "check" : "cpu", "pi"],
+      state.openCodeEnabled
+        ? [
+            "setBackend",
+            "OpenCode",
+            s.backend === "opencode" ? "check" : "cpu",
+            "opencode",
+          ]
+        : ["backendHelp", "OpenCode · 如何启用", "info"],
+      ...(state.openCodeEnabled
+        ? [null, ["backendHelp", "后端说明", "info"]]
+        : []),
+    ]);
+  if (act === "backendHelp")
+    return dialog(
+      "执行后端",
+      `<p>Pi 是默认后端。选择 OpenCode 后，由服务端运行 OpenCode CLI 调度工具。两者共用当前模型、历史、工作区和工具审批。</p><p>在服务器安装支持 ACP 的 OpenCode CLI，将可执行文件的绝对路径写入 <code>.env</code> 的 <code>PI_OPENCODE_BIN</code>，然后重启服务。Windows 请指向 opencode.exe。</p><p>待本轮结束后，点击输入框上方的后端名称切换。切换不改变模型，也不会读取 OpenCode 的登录和插件配置。</p>`,
+    );
+  if (act === "setBackend") {
+    if (hasRun()) return toast("请先停止或等待本轮结束");
+    if (id !== "pi" && id !== "opencode") return;
+    await update({ backend: id });
+    localStorage.backend = id;
+    return;
+  }
   if (act === "model")
     return menu(el, [
       ...state.models.map((m) => [

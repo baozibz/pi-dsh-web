@@ -25,6 +25,7 @@ import { Engine, nextTime } from "./engine.ts";
 import { conversation } from "./import.ts";
 import { teamTask, writeItem } from "./team.ts";
 import { configureCodex } from "./codex.ts";
+import { backend, openCodeEnabled } from "./opencode.ts";
 import { seedModels, validateModel, complete } from "./models.ts";
 import { serveDocs } from "./docs.ts";
 import { Terminals, git } from "./process.ts";
@@ -90,6 +91,7 @@ function staticFile(path: string, res: ServerResponse) {
 const getSession = (id: string) => db.get("sessions", id);
 function snapshot(): State {
   return {
+    openCodeEnabled: openCodeEnabled(),
     jobCounts: engine.jobs.counts(),
     spaces: db.all("spaces"),
     sessions: db
@@ -222,6 +224,7 @@ async function api(op: string, a: Record<string, any>) {
         "preset",
         "profile",
         "sessionFeedback",
+        "backend",
         "model",
         "permission",
         "mode",
@@ -238,6 +241,7 @@ async function api(op: string, a: Record<string, any>) {
       if ("profile" in attrs) check(validProfile(attrs.profile), "未知预设");
       if ("sessionFeedback" in attrs)
         attrs.sessionFeedback = String(attrs.sessionFeedback).slice(0, 3000);
+      if ("backend" in attrs) attrs.backend = backend(attrs.backend);
       if ("model" in attrs) db.get("models", attrs.model);
       if ("mode" in attrs)
         check(["plan", "normal"].includes(attrs.mode), "模式无效");
@@ -254,9 +258,15 @@ async function api(op: string, a: Record<string, any>) {
           "目标轮数为 1–5",
         );
       if (
-        ["model", "permission", "mode", "thinking", "preset", "profile"].some(
-          (k) => k in attrs,
-        )
+        [
+          "model",
+          "permission",
+          "mode",
+          "thinking",
+          "preset",
+          "profile",
+          "backend",
+        ].some((k) => k in attrs)
       )
         askIdle(id);
       return engine.update(id, attrs);

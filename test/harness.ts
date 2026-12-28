@@ -30,6 +30,7 @@ async function start(options: object) {
       PI_TOKEN: token,
       PI_API_KEY: "test",
       PI_CODEX_MODEL: "",
+      PI_OPENCODE_BIN: "",
       PI_MODELS: "qwen2.5:7b",
       PI_BASE_URL: "http://127.0.0.1:11434/v1",
       PORT: "0",

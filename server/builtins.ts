@@ -266,6 +266,7 @@ export const builtins = [
               name: a.title || a.name,
               space: s.space,
               model: s.model,
+              backend: s.backend,
               profile: s.profile,
               targetSession: a.target === "this_session" ? s.id : undefined,
             });

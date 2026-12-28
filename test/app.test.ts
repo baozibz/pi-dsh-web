@@ -10,7 +10,10 @@ import type { Task } from "../shared/types.ts";
 import { nextTime } from "../server/engine.ts";
 import { Store } from "../server/store.ts";
 
-async function setup(t: import("node:test").TestContext) {
+async function setup(
+  t: import("node:test").TestContext,
+  options: Record<string, string> = {},
+) {
   const calls: {
     messages: Record<string, any>[];
     tools: { function: { name: string } }[];
@@ -153,6 +156,7 @@ async function setup(t: import("node:test").TestContext) {
       "http://127.0.0.1:" +
       (server.address() as import("node:net").AddressInfo).port +
       "/v1",
+    ...options,
   });
   t.after(async () => {
     await app.close();
@@ -162,6 +166,205 @@ async function setup(t: import("node:test").TestContext) {
   const { id } = await app.api("new", { space: "default", permission: "ask" });
   return { ...app, calls, id };
 }
+const oc = process.env.PI_OPENCODE_BIN;
+test("OpenCode needs a configured server executable and an explicit choice", async (t) => {
+  const { api, id } = await setup(t);
+  assert.equal((await api("state")).openCodeEnabled, false);
+  assert.equal((await api("history", { id })).session.backend, "pi");
+  await assert.rejects(
+    api("new", { space: "default", backend: "opencode" }),
+    /PI_OPENCODE_BIN/,
+  );
+  await assert.rejects(api("update", { id, backend: "other" }), /未知执行后端/);
+  await assert.rejects(
+    api("update", { id, backend: "opencode" }),
+    /PI_OPENCODE_BIN/,
+  );
+});
+test(
+  "OpenCode ACP dispatches workspace tools, preserves history and can switch back to Pi",
+  { skip: !oc },
+  async (t) => {
+    const { api, id, root, wait, calls } = await setup(t, {
+      PI_OPENCODE_BIN: oc,
+    });
+    assert.equal((await api("state")).openCodeEnabled, true);
+    await api("update", { id, backend: "opencode" });
+    await api("prompt", { id, text: "readZero" });
+    const h = await wait(id);
+    assert.equal(h.session.status, "done", h.session.error);
+    assert.equal(h.session.backend, "opencode");
+    assert.equal(calls.length, 2);
+    assert.deepEqual(
+      h.messages.map((m: { role: string }) => m.role),
+      ["user", "assistant", "toolResult", "assistant"],
+    );
+    assert.equal(h.messages[2].toolName, "read");
+    assert.equal(
+      h.messages[2].content[0].text,
+      readFileSync(join(root, "note.txt"), "utf8"),
+    );
+    assert.ok(calls[0].tools.some((t) => t.function.name === "read"));
+    assert.equal(h.messages.at(-1).content[0].text, "model-reply");
+    const copy = await api("fork", { id });
+    assert.equal(copy.backend, "opencode");
+    await api("update", { id, backend: "pi" });
+    await api("prompt", { id, text: "again" });
+    assert.equal((await wait(id)).session.status, "done");
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2].messages.filter((x) => x.role === "tool").length, 1);
+  },
+);
+test(
+  "OpenCode respects approval, plugin enablement and read-only mode",
+  { skip: !oc },
+  async (t) => {
+    const { api, id, root, wait, calls } = await setup(t, {
+      PI_OPENCODE_BIN: oc,
+    });
+    const state: import("../shared/types.ts").State = await api("state");
+    const plugin = state.extensions.find((p) => p.id === "textstats");
+    await api("extension", {
+      id: plugin.id,
+      action: "enable",
+      revision: plugin.revision,
+      config: { label: "checked", includeSpaces: true },
+    });
+    await api("update", { id, backend: "opencode" });
+    for (const [text, kind, ok] of [
+      ["change", "修改文件", false],
+      ["testCount", "插件工具 · pi__textstats__count", true],
+      ["change", "修改文件", true],
+    ] as const) {
+      await api("prompt", { id, text });
+      let request;
+      for (let i = 0; i < 250 && !request; i++) {
+        const current = await api("state");
+        request = current.approvals[0];
+        if (current.sessions[0].status !== "running") break;
+        if (!request) await delay(60);
+      }
+      assert.equal(
+        request?.kind,
+        kind,
+        (await api("history", { id })).session.error,
+      );
+      await assert.rejects(api("update", { id, backend: "pi" }));
+      assert.equal(existsSync(join(root, "sample.txt")), false);
+      await api("answer", { id: request.id, ok });
+      const h = await wait(id);
+      assert.equal(h.session.status, "done", h.session.error);
+      assert.equal(h.messages.at(-2).isError, !ok);
+      if (text === "testCount")
+        assert.equal(
+          JSON.parse(h.messages.at(-2).content[0].text).label,
+          "checked",
+        );
+    }
+    assert.equal(readFileSync(join(root, "sample.txt"), "utf8"), "hello");
+    await api("update", { id, permission: "read" });
+    await api("prompt", { id, text: "hidden" });
+    const h = await wait(id);
+    assert.equal(h.session.status, "done", h.session.error);
+    assert.ok(
+      !calls
+        .at(-1)
+        .tools.some((t) =>
+          ["pi__textstats__count", "write", "edit", "bash", "pwsh"].includes(
+            t.function.name,
+          ),
+        ),
+    );
+  },
+);
+test(
+  "OpenCode supports chat without tools and cancels a pending model",
+  { skip: !oc },
+  async (t) => {
+    const { api, id, wait, calls } = await setup(t, { PI_OPENCODE_BIN: oc });
+    await api("update", {
+      id,
+      backend: "opencode",
+      profile: "chat",
+      permission: "read",
+    });
+    await api("prompt", { id, text: "hi" });
+    const h = await wait(id);
+    assert.equal(h.session.status, "done", h.session.error);
+    assert.ok(!calls[0].tools?.length);
+    await api("prompt", { id, text: "wait" });
+    for (let i = 0; i < 200 && calls.length < 2; i++) await delay(60);
+    assert.equal(calls.length, 2);
+    await api("stop", { id });
+    assert.equal((await wait(id)).session.status, "aborted");
+  },
+);
+test(
+  "OpenCode rejects calls outside the current tool list, then handles queued follow-ups",
+  { skip: !oc },
+  async (t) => {
+    const { api, id, wait, root, calls } = await setup(t, {
+      PI_OPENCODE_BIN: oc,
+    });
+    await api("update", { id, backend: "opencode", permission: "read" });
+    await api("prompt", { id, text: "change" });
+    const bad = await wait(id);
+    assert.equal(bad.session.status, "error");
+    assert.match(bad.session.error, /不可用的工具 write/);
+    assert.equal(existsSync(join(root, "sample.txt")), false);
+    assert.equal((await api("state")).approvals.length, 0);
+    await api("prompt", { id, text: "slow-reader" });
+    for (let i = 0; i < 200 && calls.length < 2; i++) await delay(50);
+    assert.equal(calls.length, 2);
+    await api("prompt", { id, text: "next message" });
+    const h = await wait(id);
+    assert.equal(h.session.status, "done", h.session.error);
+    assert.equal(calls.length, 3);
+    assert.ok(
+      JSON.stringify(calls.at(-1).messages.at(-1)).includes("next message"),
+    );
+  },
+);
+test(
+  "OpenCode automation runs with the selected backend and respects existing destinations",
+  { skip: !oc },
+  async (t) => {
+    const { api, id } = await setup(t, { PI_OPENCODE_BIN: oc });
+    const input = {
+      name: "read",
+      model: "mock",
+      space: "default",
+      interval: 5,
+      prompt: "readZero",
+      backend: "opencode",
+    };
+    const linked = await api("task", {
+      ...input,
+      target: "this_session",
+      targetSession: id,
+    });
+    assert.equal(linked.backend, "pi");
+    const task = await api("task", { ...input, target: "new_once" });
+    await api("taskAction", { id: task.id, action: "run" });
+    let record: Task;
+    for (let i = 0; i < 250; i++) {
+      record = (await api("state")).tasks.find((a: Task) => a.id === task.id);
+      if (!record.running && record.last) break;
+      await delay(60);
+    }
+    assert.equal(record.receipts?.[0]?.status, "done", record.error);
+    const h = await api("history", { id: record.targetSession });
+    assert.equal(h.session.backend, "opencode");
+    assert.equal(h.messages[2].toolName, "read");
+    const edited = await api("task", {
+      ...input,
+      target: "new_once",
+      id: record.id,
+      backend: "pi",
+    });
+    assert.equal(edited.targetSession, undefined);
+  },
+);
 test("a model supplying explicit zero offset and limit reads the first line", async (t) => {
   const { api, id, wait, root } = await setup(t);
   await api("prompt", { id, text: "readZero" });
@@ -625,30 +828,41 @@ test("cancellation interrupts a stalled model", async (t) => {
   await api("stop", { id });
   assert.equal((await wait(id)).session.status, "aborted");
 });
-test("Pi background command approval, owner wake, tool collection and no second notice", async (t) => {
-  const { api, id, wait, calls } = await setup(t);
-  await api("prompt", { id, text: "testBackground" });
-  let req;
-  for (let i = 0; i < 100 && !req; i++) {
-    req = (await api("state")).approvals[0];
-    await delay(30);
-  }
-  assert.equal(req.kind, "后台执行命令");
-  await api("answer", { id: req.id, ok: true });
-  for (let i = 0; i < 150 && calls.length < 4; i++) await delay(50);
-  const history = await wait(id);
-  assert.equal(history.session.status, "done");
-  assert.equal(calls.length, 4);
-  assert.equal(
-    history.messages.filter((m: { role: string }) => m.role === "user").length,
-    2,
+for (const useOC of [false, true])
+  test(
+    (useOC ? "OpenCode" : "Pi") +
+      " background command approval, owner wake, tool collection and no second notice",
+    { skip: useOC && !oc },
+    async (t) => {
+      const { api, id, wait, calls } = await setup(
+        t,
+        useOC ? { PI_OPENCODE_BIN: oc } : {},
+      );
+      if (useOC) await api("update", { id, backend: "opencode" });
+      await api("prompt", { id, text: "testBackground" });
+      let req;
+      for (let i = 0; i < 500 && !req; i++) {
+        req = (await api("state")).approvals[0];
+        await delay(30);
+      }
+      assert.equal(req?.kind, "后台执行命令");
+      await api("answer", { id: req.id, ok: true });
+      for (let i = 0; i < 400 && calls.length < 4; i++) await delay(50);
+      const history = await wait(id);
+      assert.equal(history.session.status, "done");
+      assert.equal(calls.length, 4);
+      assert.equal(
+        history.messages.filter((m: { role: string }) => m.role === "user")
+          .length,
+        2,
+      );
+      const result = history.messages.find(
+        (m: { toolName: string }) => m.toolName === "job_output",
+      );
+      assert.match(result.content[0].text, /NOTICE_VALUE/);
+      assert.equal((await api("state")).jobCounts[id].running, 0);
+    },
   );
-  const result = history.messages.find(
-    (m: { toolName: string }) => m.toolName === "job_output",
-  );
-  assert.match(result.content[0].text, /NOTICE_VALUE/);
-  assert.equal((await api("state")).jobCounts[id].running, 0);
-});
 test("async fork returns while its child runs and wait_agent delivers its result once", async (t) => {
   const { api, id, wait, calls } = await setup(t);
   await api("prompt", { id, text: "parent-context" });

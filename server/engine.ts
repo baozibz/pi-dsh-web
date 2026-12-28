@@ -1,3 +1,4 @@
+import { OpenCodeAgent, backend } from "./opencode.ts";
 import { Extensions } from "./extensions.ts";
 import { builtins } from "./builtins.ts";
 import { tool } from "./tool.ts";
@@ -167,6 +168,7 @@ export class Engine {
       updated: Date.now(),
       model,
       status: "idle",
+      backend: backend(args.backend),
       permission: ["ask", "read", "full"].includes(args.permission)
         ? args.permission
         : "workspace",
@@ -200,6 +202,10 @@ export class Engine {
       prompt: required(input.prompt),
       space: input.space,
       model: input.model,
+      backend:
+        input.target === "this_session"
+          ? undefined
+          : backend(input.backend ?? old.backend),
       interval: Number(input.interval) || 0,
       at: Number(input.at) || 0,
       cron: input.cron?.trim(),
@@ -227,11 +233,13 @@ export class Engine {
       );
       t.targetSession = target.id;
       t.model = target.model;
+      t.backend = backend(target.backend);
     } else if (
       t.target === "new_once" &&
       old.target === "new_once" &&
       old.space === t.space &&
-      old.model === t.model
+      old.model === t.model &&
+      (old.backend ?? "pi") === t.backend
     )
       t.targetSession = old.targetSession;
     else t.targetSession = undefined;
@@ -910,56 +918,83 @@ export class Engine {
         });
       const tools = await this.tools(s, model);
       check(!run.cancel, "已停止");
-      const agent = createAgent(model, {
-        system,
-        history,
-        tools,
-        thinking: s.thinking,
-        finishTurn: ({ toolResults }) => {
-          steps++;
-          if (steps >= (prefs.steps || 24)) {
-            if (toolResults.length) run.error = "已达到最大步骤数";
-            return { action: "end" };
-          }
-        },
-      });
+      const delta = (key: "thinking" | "text", chunk: string) => {
+        run[key] = (run[key] || "") + chunk;
+        this.emit("delta", { sid: id, key, chunk });
+      };
+      const record = (message: Message & { durationMs?: number }) => {
+        if (message.role === "assistant") {
+          usage += message.usage?.totalTokens || 0;
+          run.text = "";
+          run.thinking = "";
+          if (message.stopReason === "error")
+            run.error = message.errorMessage || "模型调用失败";
+        }
+        this.db.append(id, message);
+        this.emit("message", { sid: id, message });
+      };
+      const agent =
+        s.backend === "opencode"
+          ? new OpenCodeAgent({
+              model,
+              history,
+              tools,
+              thinking: s.thinking,
+              system: system.replace(/^You are Pi\b/, "You are OpenCode"),
+              step: () => {
+                check(steps < (prefs.steps || 24), "已达到最大步骤数");
+                steps++;
+              },
+              delta,
+              emit: (event, data) => this.emit(event, { ...data, sid: id }),
+              record: (message) => {
+                history.push(message);
+                record(message);
+              },
+            })
+          : createAgent(model, {
+              system,
+              history,
+              tools,
+              thinking: s.thinking,
+              finishTurn: ({ toolResults }) => {
+                steps++;
+                if (steps >= (prefs.steps || 24)) {
+                  if (toolResults.length) run.error = "已达到最大步骤数";
+                  return { action: "end" };
+                }
+              },
+            });
       run.agent = agent;
       const starts = new Map<string, number>();
-      agent.subscribe((e) => {
-        if (e.type === "message_start" && e.message.role === "assistant")
-          starts.set("assistant", performance.now());
-        if (e.type === "tool_execution_start")
-          starts.set("tool:" + e.toolCallId, performance.now());
-        if (e.type === "message_update") {
-          const a = e.assistantMessageEvent;
-          if (a.type === "text_delta" || a.type === "thinking_delta") {
-            const key = a.type === "text_delta" ? "text" : "thinking";
-            run[key] = (run[key] || "") + a.delta;
-            this.emit("delta", { sid: id, key, chunk: a.delta });
+      if ("subscribe" in agent)
+        agent.subscribe((e) => {
+          if (e.type === "message_start" && e.message.role === "assistant")
+            starts.set("assistant", performance.now());
+          if (e.type === "tool_execution_start")
+            starts.set("tool:" + e.toolCallId, performance.now());
+          if (e.type === "message_update") {
+            const a = e.assistantMessageEvent;
+            if (a.type === "text_delta" || a.type === "thinking_delta") {
+              const key = a.type === "text_delta" ? "text" : "thinking";
+              delta(key, a.delta);
+            }
           }
-        }
-        if (e.type === "message_end") {
-          const m = e.message;
-          if (m.role === "assistant") {
-            usage += m.usage?.totalTokens || 0;
-            run.text = "";
-            run.thinking = "";
-            if (m.stopReason === "error")
-              run.error = m.errorMessage || "模型调用失败";
+          if (e.type === "message_end") {
+            const m = e.message;
+            const key =
+              m.role === "toolResult" ? "tool:" + m.toolCallId : m.role;
+            const start = starts.get(key);
+            starts.delete(key);
+            record(
+              start === undefined
+                ? m
+                : { ...m, durationMs: Math.round(performance.now() - start) },
+            );
           }
-          const key = m.role === "toolResult" ? "tool:" + m.toolCallId : m.role;
-          const start = starts.get(key);
-          const record =
-            start === undefined
-              ? m
-              : { ...m, durationMs: Math.round(performance.now() - start) };
-          starts.delete(key);
-          this.db.append(id, record);
-          this.emit("message", { sid: id, message: record });
-        }
-        if (e.type === "tool_execution_start")
-          this.emit("tool", { sid: id, name: e.toolName });
-      });
+          if (e.type === "tool_execution_start")
+            this.emit("tool", { sid: id, name: e.toolName });
+        });
       check(!input.images?.length || model.vision, "请选择支持图片的模型");
       await agent.prompt(text, input.images);
       for (let round = 1; round < (s.goalRounds || 1); round++) {
@@ -979,7 +1014,7 @@ export class Engine {
         );
       }
     } catch (e) {
-      run.error = e.message;
+      if (!run.cancel) run.error = e.message;
     } finally {
       const gitChanges = before
         ? compare(before, await workspaceSnapshot(cwd))

@@ -32,6 +32,8 @@
     "verify-team": "npm run build && node test/team-browser.ts",
     "verify-extensions": "npm run build && node test/extensions-browser.ts",
     "verify-codex-extension": "node --use-env-proxy --env-file-if-exists=.env test/real-extension.ts",
+    "verify-opencode": "node --env-file-if-exists=.env --test --test-name-pattern=OpenCode test/app.test.ts",
+    "verify-opencode-real": "npm run build && node --use-env-proxy --env-file-if-exists=.env test/real-opencode.ts",
     "verify-jobs": "npm run build && node test/jobs-browser.ts"
   },
   "dependencies": {

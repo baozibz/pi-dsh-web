@@ -101,34 +101,7 @@ export function createAgent(
       finishTurn: options.finishTurn,
     });
   }
-  const meta =
-    config.endpoint === "https://api.deepseek.com" &&
-    deepseek.find((m) => m.id === config.id);
-  const key =
-    config.source === "deepseek"
-      ? process.env.DEEPSEEK_API_KEY
-      : config.source === "env"
-        ? process.env.PI_API_KEY
-        : config.key;
-  const model: Model<"openai-completions"> = {
-    id: config.id,
-    name: config.id,
-    api: "openai-completions",
-    provider: "pi-web",
-    baseUrl: config.endpoint,
-    reasoning: !!config.reasoning,
-    input: config.vision ? ["text", "image"] : ["text"],
-    contextWindow: config.context,
-    maxTokens: Math.min(8192, Math.floor(config.context / 2)),
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    compat: {
-      supportsStore: false,
-      supportsStrictMode: false,
-      maxTokensField: "max_tokens",
-      supportsDeveloperRole: false,
-    },
-    ...(meta || {}),
-  };
+  const { model, key } = compatible(config);
   return new Agent({
     streamFn: (_, context, params) => streamSimple(model, context, params),
     getApiKey: () => key || "local",
@@ -171,4 +144,69 @@ export async function complete(
   } finally {
     signal?.removeEventListener("abort", abort);
   }
+}
+function compatible(config: ModelConfig) {
+  const meta =
+    config.endpoint === "https://api.deepseek.com" &&
+    deepseek.find((m) => m.id === config.id);
+  const key =
+    config.source === "deepseek"
+      ? process.env.DEEPSEEK_API_KEY
+      : config.source === "env"
+        ? process.env.PI_API_KEY
+        : config.key;
+  const model: Model<"openai-completions"> = {
+    id: config.id,
+    name: config.id,
+    api: "openai-completions",
+    provider: "pi-web",
+    baseUrl: config.endpoint,
+    reasoning: !!config.reasoning,
+    input: config.vision ? ["text", "image"] : ["text"],
+    contextWindow: config.context,
+    maxTokens: Math.min(8192, Math.floor(config.context / 2)),
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    compat: {
+      supportsStore: false,
+      supportsStrictMode: false,
+      maxTokensField: "max_tokens",
+      supportsDeveloperRole: false,
+    },
+    ...(meta || {}),
+  };
+
+  return { model, key };
+}
+
+// OpenCode drives the loop. Only the host's provider adapter sees model credentials.
+export function streamModel(
+  config: ModelConfig,
+  context: import("@earendil-works/pi-ai").TranscriptContext,
+  thinking: Thinking,
+  signal: AbortSignal,
+) {
+  const reasoning =
+    config.reasoning && thinking !== "off" ? thinking : undefined;
+  if (config.source === "codex")
+    return codexStream(codexModel(config), context, {
+      apiKey: codexLogin(),
+      signal,
+      transport: "sse",
+      reasoning,
+    });
+  const { model, key } = compatible(config);
+  return streamSimple(model, context, {
+    signal,
+    apiKey: key || "local",
+    reasoning,
+    onPayload(payload) {
+      if (
+        config.endpoint.includes(":11434/") &&
+        payload &&
+        typeof payload === "object"
+      )
+        Object.assign(payload, { think: !!reasoning });
+      return payload;
+    },
+  });
 }
