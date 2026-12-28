@@ -32,9 +32,10 @@
     "verify-team": "npm run build && node test/team-browser.ts",
     "verify-extensions": "npm run build && node test/extensions-browser.ts",
     "verify-codex-extension": "node --use-env-proxy --env-file-if-exists=.env test/real-extension.ts",
-    "verify-opencode": "node --env-file-if-exists=.env --test --test-name-pattern=OpenCode test/app.test.ts",
+    "verify-opencode": "node --env-file-if-exists=.env --test --test-name-pattern=OpenCode test/app.test.ts test/queue.test.ts",
     "verify-opencode-real": "npm run build && node --use-env-proxy --env-file-if-exists=.env test/real-opencode.ts",
-    "verify-jobs": "npm run build && node test/jobs-browser.ts"
+    "verify-jobs": "npm run build && node test/jobs-browser.ts",
+    "verify-chat": "npm run build && node test/drafts-browser.ts && node test/queue-browser.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.11.0",

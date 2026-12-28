@@ -46,6 +46,19 @@ try {
   const task_id = await target.getAttribute("data-task");
   await target.locator("[data-act=boardItem]").click();
   await page.fill("[name=description]", "不应覆盖");
+  // Hold the SSE refreshes on either side of a manual reload. The editor
+  // must use its own fresh response even while a later request is pending.
+  const statePath = "**/api/state";
+  const early = Promise.withResolvers<void>();
+  const reload = Promise.withResolvers<void>();
+  let manual = false;
+  await page.route(statePath, async (route) => {
+    const gate = manual ? reload : early;
+    const response = await route.fetch();
+    await gate.promise;
+    await route.fulfill({ response });
+  });
+  const sync = page.waitForRequest(statePath);
   await service.api("team_task_update", {
     id,
     task_id,
@@ -53,11 +66,27 @@ try {
     action: "edit",
     description: "另一个客户端已更新",
   });
+  await sync;
   await page.click("dialog button.primary");
   await page.locator("#formError").filter({ hasText: "版本冲突" }).waitFor();
   assert.equal(await page.inputValue("[name=description]"), "不应覆盖");
-  await page.click("dialog [data-act=boardReload]");
-  await page.getByText("编辑任务 · v2").waitFor();
+  manual = true;
+  await Promise.all([
+    page.waitForRequest(statePath),
+    page.click("dialog [data-act=boardReload]"),
+  ]);
+  manual = false;
+  await Promise.all([
+    page.waitForRequest(statePath),
+    service.api("update", { id, title: "团队任务检查 · 另一端" }),
+  ]);
+  reload.resolve();
+  try {
+    await page.getByText("编辑任务 · v2").waitFor();
+  } finally {
+    early.resolve();
+    await page.unrouteAll({ behavior: "wait" });
+  }
   assert.equal(
     await page.inputValue("[name=description]"),
     "另一个客户端已更新",

@@ -5,6 +5,7 @@ import type { ModelConfig, Thinking } from "../shared/types.ts";
 export interface SessionAgent {
   prompt(text: string, images?: ImageContent[]): Promise<void>;
   abort(): void;
+  // When consumed, pass the original queued object to AgentInput.record.
   steer(message: UserMessage): void;
   followUp(message: UserMessage): void;
 }

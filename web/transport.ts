@@ -1,9 +1,13 @@
 import type { WorkbenchEvents } from "../shared/events.ts";
-import type { State, History } from "../shared/types.ts";
+import type { State, History, JobUpdate } from "../shared/types.ts";
 
 export function createApi(onUnauthorized: () => void) {
   function api(op: "state"): Promise<State>;
   function api(op: "history", args: { id: string }): Promise<History>;
+  function api(
+    op: "jobUpdates",
+    args: { space: string; sid: string; cursors: Record<string, number> },
+  ): Promise<JobUpdate[]>;
   function api(op: string, args?: object): ReturnType<Response["json"]>;
   async function api(op: string, args = {}) {
     const res = await fetch("/api/" + op, {

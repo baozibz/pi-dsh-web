@@ -15,7 +15,12 @@ function parsePrompt(a: Record<string, unknown>): Prompt {
     prompt.steer = steer;
   }
   if (requestId !== undefined) {
-    check(typeof requestId === "string", "请求标识无效");
+    check(
+      typeof requestId === "string" &&
+        requestId.trim() &&
+        requestId.length <= 128,
+      "请求标识无效",
+    );
     prompt.requestId = requestId;
   }
   if (images !== undefined) {
@@ -80,6 +85,7 @@ export function sessionCommands(engine: Engine) {
       return {
         session: s,
         messages: db.history(id),
+        queue: engine.queue(id),
         live: engine.live(id),
         changes: db.changeSummaries(id),
       };
@@ -234,6 +240,7 @@ export function sessionCommands(engine: Engine) {
       );
       engine.jobs.clearSession(id);
       db.replace(id, []);
+      db.del("promptRequests", id);
       db.clearChanges(id);
       db.del("sessions", id);
       emit("sessions", { id });

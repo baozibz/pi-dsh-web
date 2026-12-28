@@ -9,9 +9,13 @@ export interface WorkbenchEvents {
   jobs: { space: string; sid: string; counts: State["jobCounts"] };
   warning: { message: string };
   delta: { sid: string; key: "text" | "thinking"; chunk: string };
-  message: { sid: string; message: History["messages"][number] };
+  message: {
+    sid: string;
+    message: History["messages"][number];
+    queue?: History["queue"];
+  };
   tool: { sid: string; name: string };
-  queued: { sid: string; text: string };
+  queued: { sid: string; text: string; queue: History["queue"] };
   finished: { sid: string };
 }
 export type Emit = <K extends keyof WorkbenchEvents>(

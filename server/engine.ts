@@ -1,4 +1,4 @@
-import type { Message, UserMessage } from "@earendil-works/pi-ai";
+import type { Message } from "@earendil-works/pi-ai";
 import type { Session, StepResult, Live, Prompt } from "../shared/types.ts";
 import type { Emit } from "../shared/events.ts";
 import type { SessionAgent } from "./agent.ts";
@@ -22,6 +22,7 @@ import { Jobs } from "./jobs.ts";
 import { Mcp } from "./process.ts";
 import { Automation } from "./automation.ts";
 import { Approvals } from "./approvals.ts";
+import { PromptQueue } from "./prompt-queue.ts";
 
 type Phase =
   | { kind: "starting" }
@@ -31,6 +32,7 @@ type Phase =
 interface Running {
   phase: Phase;
   live: Live;
+  queue: PromptQueue;
   done: PromiseWithResolvers<void>;
   cancel?: boolean;
   error?: string;
@@ -83,12 +85,18 @@ export class Engine {
   requireIdle(id: string) {
     check(!this.isRunning(id), "会话运行中");
   }
-  private begin(id: string, phase: Phase, attrs: Partial<Session>): Running {
+  private begin(
+    id: string,
+    phase: Phase,
+    attrs: Partial<Session>,
+    requestId?: string,
+  ): Running {
     this.requireIdle(id);
     check(!this.stopping, "服务正在关闭");
     const run: Running = {
       phase,
       live: {},
+      queue: new PromptQueue(requestId),
       done: Promise.withResolvers<void>(),
     };
     this.active.set(id, run);
@@ -110,6 +118,14 @@ export class Engine {
       error: run.cancel ? "" : run.error || "",
     });
     this.emit("finished", { sid: id });
+    // Child reports and job notices may have arrived during either kind of run.
+    setImmediate(() => this.notifyOwner(id));
+  }
+  queue(id: string) {
+    const run = this.active.get(id);
+    return run?.phase.kind === "chat" && !run.cancel
+      ? run.queue.snapshot()
+      : [];
   }
   live(id: string): Live {
     const live = this.active.get(id)?.live;
@@ -305,9 +321,15 @@ export class Engine {
     if (source !== "interactive" && s.permission !== "read")
       s.permission = "ask";
     const text = required(input.text);
-    if (input.requestId && s.requestId === input.requestId) return;
-    if (source !== "wake") this.wakes.delete(id);
     const running = this.active.get(id);
+    if (
+      input.requestId &&
+      (s.requestId === input.requestId ||
+        (!running?.cancel && running?.queue.has(input.requestId)) ||
+        this.db.recentPromptIds(id).includes(input.requestId))
+    )
+      return;
+    if (source !== "wake") this.wakes.delete(id);
     if (running) {
       const phase = running.phase;
       check(phase.kind !== "workflow", "工作流运行中，请等待或停止");
@@ -319,17 +341,16 @@ export class Engine {
         phase.kind === "chat" && !input.images?.length,
         "正在启动或附件不可排队，请稍后再试",
       );
-      const msg: UserMessage = {
-        role: "user",
-        content: [{ type: "text", text }],
-        timestamp: Date.now(),
-      };
+      const preview = running.queue.add(phase.agent, {
+        text,
+        steer: !!input.steer,
+        requestId: input.requestId,
+      });
       if (input.steer) {
         this.jobs.interruptWait(id);
         this.children.signal(id);
-        phase.agent.steer(msg);
-      } else phase.agent.followUp(msg);
-      this.emit("queued", { sid: id, text });
+      }
+      this.emit("queued", { sid: id, text: preview, queue: this.queue(id) });
       return;
     }
 
@@ -337,12 +358,13 @@ export class Engine {
       id,
       { kind: "starting" },
       {
-        requestId: input.requestId,
         title:
           s.title === "新会话" ? text.split("\n")[0].slice(0, 40) : s.title,
       },
+      input.requestId,
     );
     let before: Snapshot | undefined;
+    let lastRequestId = s.requestId;
     let cwd: string;
     let steps = 0,
       usage = s.usage || 0;
@@ -376,8 +398,14 @@ export class Engine {
           if (message.stopReason === "error")
             run.error = message.errorMessage || "模型调用失败";
         }
-        this.db.append(id, message);
-        this.emit("message", { sid: id, message });
+        const { queued, requestId } = run.queue.take(message);
+        this.db.append(id, message, requestId);
+        if (requestId && !queued) lastRequestId = requestId;
+        this.emit("message", {
+          sid: id,
+          message,
+          ...(queued && { queue: this.queue(id) }),
+        });
       };
 
       const agent = adapter.create({
@@ -413,6 +441,8 @@ export class Engine {
           "继续推进目标，完成后清除目标。当前目标：" + current.goal,
         );
       }
+      if (!run.cancel && !run.error && run.queue.size)
+        throw Error("本轮已结束，仍有排队消息未执行，请重新发送");
     } catch (e) {
       if (!run.cancel) run.error = e.message;
     } finally {
@@ -420,8 +450,12 @@ export class Engine {
       const gitChanges = before
         ? compare(before, await workspaceSnapshot(cwd))
         : [];
-      this.finish(id, run, { gitChanges, steps, usage });
-      setImmediate(() => this.notifyOwner(id));
+      this.finish(id, run, {
+        gitChanges,
+        steps,
+        usage,
+        requestId: lastRequestId,
+      });
     }
   }
   async compact(id: string) {

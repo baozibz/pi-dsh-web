@@ -94,6 +94,7 @@ try {
       .click();
   const shot = async (file: string, targets: string[] = [], scope = "body") => {
     if (process.argv.includes("--team-only") && file !== "team") return;
+    if (process.argv.includes("--jobs-only") && file !== "jobs") return;
     const frame = p.locator(scope);
     await frame.waitFor();
     await p.evaluate(() => document.fonts.ready.then(() => {}));

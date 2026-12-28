@@ -19,13 +19,14 @@ export function workspaceCommands(engine: Engine) {
 
   const getSession = (id: string) => engine.session(id);
 
-  function job(op: "job" | "jobs" | "kill", a: Fields) {
+  function job(op: "job" | "jobs" | "jobUpdates" | "kill", a: Fields) {
     const { space, id } = a;
 
     const sid = a.sid || "";
     if (sid) check(getSession(sid).space === space, "会话不在当前工作区");
     if (op === "kill") return engine.jobs.stop(id, space, sid);
     if (op === "jobs") return engine.jobs.list(space, sid);
+    if (op === "jobUpdates") return engine.jobs.updates(space, sid, a.cursors);
     return {
       id: engine.jobs.start(db.folder(a.space), space, a.command, { sid }).info
         .id,
@@ -76,6 +77,7 @@ export function workspaceCommands(engine: Engine) {
           ),
         "请先清理关联会话、任务。默认工作区不可移除",
       );
+      engine.jobs.forgetUnbound(id);
       db.del("spaces", id);
       emit("refresh", {});
       return;
@@ -111,6 +113,9 @@ export function workspaceCommands(engine: Engine) {
     },
     jobs(a) {
       return job("jobs", a);
+    },
+    jobUpdates(a) {
+      return job("jobUpdates", a);
     },
     kill(a) {
       return job("kill", a);

@@ -85,6 +85,12 @@ export interface Prompt {
   steer?: boolean;
   requestId?: string;
 }
+export interface QueuedPrompt {
+  /** A display preview, never replayed as model input. */
+  text: string;
+  steer: boolean;
+  requestId?: string;
+}
 export type JobStatus =
   "running" | "stopping" | "completed" | "killed" | "failed";
 export interface JobInfo {
@@ -101,6 +107,12 @@ export interface JobInfo {
   signal?: string;
   reason?: string;
   dropped: number;
+}
+export interface JobUpdate {
+  info: Omit<JobInfo, "command">;
+  /** Absolute UTF-16 offset. Resume at from + text.length. */
+  from: number;
+  text: string;
 }
 export interface Task {
   backend?: Backend;
@@ -164,6 +176,7 @@ export interface Records {
   models: ModelConfig;
   spaces: Workspace;
   sessions: Session;
+  promptRequests: { id: string; recent: string[] };
   tasks: Task;
   plugins: Plugin;
   extensions: import("./extensions.ts").ExtensionSetting;
@@ -204,6 +217,7 @@ export interface Live {
 export interface History {
   session: Session;
   messages: Message[];
+  queue: QueuedPrompt[];
   live: Live;
   changes: Omit<Edit, "before" | "after">[];
 }

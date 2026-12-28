@@ -104,10 +104,22 @@ export class Store {
       )
       .run(sid);
   }
-  append(id: string, m: Message) {
-    this.db
-      .prepare("INSERT INTO messages(sid,value) VALUES(?,?)")
-      .run(id, JSON.stringify(m));
+  recentPromptIds(id: string): string[] {
+    return this.get("promptRequests", id, true)?.recent ?? [];
+  }
+  append(id: string, m: Message, requestId?: string) {
+    const insert = () => {
+      this.db
+        .prepare("INSERT INTO messages(sid,value) VALUES(?,?)")
+        .run(id, JSON.stringify(m));
+    };
+    if (!requestId) return insert();
+    // A cancelled pending message has no transcript entry and remains retryable.
+    this.transaction(() => {
+      insert();
+      const recent = [...this.recentPromptIds(id), requestId].slice(-64);
+      this.put("promptRequests", { id, recent });
+    });
   }
   history(id: string): Message[] {
     return this.db
@@ -116,10 +128,15 @@ export class Store {
       .map((r) => JSON.parse(r.value as string));
   }
   replace(id: string, items: Message[]) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    this.transaction(() => {
       this.db.prepare("DELETE FROM messages WHERE sid=?").run(id);
       for (const m of items) this.append(id, m);
+    });
+  }
+  private transaction(write: () => void) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      write();
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

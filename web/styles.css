@@ -482,6 +482,21 @@ h1 span {
   font-size: 13px;
   color: var(--sub);
 }
+#queue {
+  max-height: 6.5em;
+  overflow: auto;
+}
+.jobFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.jobFilters input {
+  min-width: 0;
+}
+#jobRows small {
+  overflow-wrap: anywhere;
+}
 #run:not(:empty) {
   margin-top: 12px;
 }

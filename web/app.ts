@@ -18,7 +18,6 @@ import type {
   Session,
   State,
   Options,
-  Attachment,
   History,
   Live,
   Plugin,
@@ -53,15 +52,20 @@ import {
   download,
 } from "./ui.ts";
 import { createApi, subscribe } from "./transport.ts";
+import { Drafts, type ChatDraft } from "./drafts.ts";
 import { createTerminal } from "./terminal.ts";
+import { mountJobs } from "./jobs.ts";
 import { createBoard } from "./team-board.ts";
 import { taskDialog } from "./task-dialog.ts";
+const drafts = new Drafts();
 const api = createApi(() => {
+  clearDrafts();
   $("#gate").hidden = false;
   $("#app").hidden = true;
   modal.close();
   disconnect?.();
   detachTerminal();
+  dropJobs();
 });
 const { terminal, detachTerminal, takeTerminal } = createTerminal(
   api,
@@ -101,18 +105,19 @@ let state: State,
   view = "chat",
   messages: Message[] = [],
   changes: History["changes"] = [],
-  files: Attachment[] = [],
+  composer: ChatDraft,
   collapsed = new Set(),
   draft: Partial<Session> = {},
   filter = "current",
   partial: Live = {},
-  queue: string[] = [],
+  queue: History["queue"] = [],
   trace = false,
   tab = "",
   taskFilter = "on",
   pluginFilter = "all",
   prefsTab = "models",
-  freshness = 0,
+  refreshSequence = 0,
+  appliedSequence = 0,
   query = "",
   folder = ".",
   sticky = true,
@@ -152,17 +157,25 @@ function theme() {
       : localStorage.theme;
 }
 async function refresh() {
-  const n = ++freshness;
+  const n = ++refreshSequence;
   const result = await api("state");
-  if (n !== freshness) return;
+  // A pending SSE refresh cannot satisfy a caller awaiting its own snapshot.
+  // Ignore only responses superseded by an already applied state change.
+  if (n <= appliedSequence) return;
+  appliedSequence = n;
+  const maskChanged = state.settings.mask !== result.settings.mask;
   state = result;
+  if (maskChanged) jobPanel?.repaint();
   if (!draft.model || !byId("models", draft.model)) resetDraft();
-  if (!byId("spaces", space)) space = "default";
-  if (sid && !byId("sessions", sid)) {
-    sid = "";
+  drafts.prune(state);
+  const nextSpace = byId("spaces", space)?.id || "default";
+  if (nextSpace !== space || (sid && !byId("sessions", sid))) {
+    selectDraft(nextSpace, "");
     messages = [];
     changes = [];
     partial = {};
+    queue = [];
+    if (tab === "jobs") closeDrawer();
   }
   renderSidebar();
   selectors();
@@ -526,9 +539,9 @@ function selectors() {
 }
 function updateSend() {
   const running = hasRun(),
-    typed = promptBox.value.trim() || files.length;
+    typed = promptBox.value.trim() || composer.files.length;
   const send = $("#send");
-  send.disabled = !typed && !running;
+  send.disabled = composer.sending || (!typed && !running);
   send.classList.toggle("stop", running && !typed);
   send.title = running
     ? typed
@@ -580,7 +593,13 @@ function renderRun() {
   html(
     "#queue",
     queue
-      .map((t) => '<div class="clip">已排队 · ' + esc(t) + "</div>")
+      .map(
+        ({ text, steer }) =>
+          '<div class="clip">' +
+          (steer ? "优先插话 · " : "已排队 · ") +
+          esc(mask(text)) +
+          "</div>",
+      )
       .join(""),
   );
 }
@@ -938,8 +957,10 @@ async function loadHistory() {
   const version = ++historyVersion;
   const id = sid;
   if (!id) return;
+  const before = queue;
   const h: History = await api("history", { id });
   if (version !== historyVersion || id !== sid) return;
+  if (queue === before) queue = h.queue ?? [];
   messages = h.messages;
   partial = h.live;
   changes = h.changes;
@@ -965,6 +986,22 @@ function navigate(name: string) {
   renderSidebar();
   draw();
 }
+function selectDraft(next: string, id: string) {
+  space = next;
+  sid = id;
+  composer = drafts.open(space, id);
+  drafts.select(composer);
+  promptBox.value = composer.text;
+  pop.hidden = true;
+  renderFiles();
+  syncInput();
+}
+function clearDrafts() {
+  drafts.clear();
+  composer = undefined;
+  promptBox.value = "";
+  html("#attachments", "");
+}
 async function openSession(id = "", newSpace = space) {
   if (id && !byId("sessions", id)) await refresh();
   const next = id ? byId("sessions", id)?.space : newSpace;
@@ -973,18 +1010,10 @@ async function openSession(id = "", newSpace = space) {
     if (!closeDrawer()) return;
     folder = ".";
   }
-  if (sid !== id) {
-    sessionStorage["draft:" + sid] = promptBox.value;
-    promptBox.value = sessionStorage["draft:" + id] || "";
-    files = [];
-    renderFiles();
-  }
-  space = next;
+  selectDraft(next, id);
   collapsed.delete(space);
-  sid = id;
+  dropJobs();
   unboundJobs = false;
-  localStorage.sid = id;
-  localStorage.space = space;
   trace = false;
   traceQuery = "";
   messages = [];
@@ -1000,7 +1029,7 @@ async function openSession(id = "", newSpace = space) {
   renderApproval();
   if (id) await loadHistory();
   if (tab && !["terminal", "files"].includes(tab)) await panel(tab);
-  resizeInput();
+  syncInput();
   if (!narrow.matches) promptBox.focus();
 }
 async function update(attrs: Partial<Session>, id = sid) {
@@ -1022,7 +1051,9 @@ function events() {
     error: toast,
     connection: (message) => ($("#connection").textContent = message),
     session: () => sid,
-    loadHistory,
+    async loadHistory() {
+      await Promise.all([loadHistory(), jobPanel?.refresh()]);
+    },
     partial: renderPartial,
     async jobs(data) {
       const previous = state.jobCounts?.[sid];
@@ -1036,7 +1067,7 @@ function events() {
         space === data.space &&
         (data.sid || "") === jobsOwner()
       )
-        await renderJobs();
+        await jobPanel?.refresh();
     },
     delta(data) {
       partial[data.key] = (partial[data.key] || "") + data.chunk;
@@ -1046,14 +1077,14 @@ function events() {
       renderRun();
     },
     message(data) {
-      if (data.message.role === "user") queue.shift();
+      if (data.queue) queue = data.queue;
       if (data.message.role === "assistant") partial = {};
       messages.push(data.message);
       renderThread();
       renderRun();
     },
     queued(data) {
-      queue.push(data.text);
+      queue = data.queue;
       renderRun();
     },
     async finished(data) {
@@ -1698,6 +1729,7 @@ function closeDrawer() {
   editFile = null;
   releasePreview();
   tab = "";
+  dropJobs();
   $("#drawer").hidden = true;
   detachTerminal();
   return true;
@@ -1788,79 +1820,12 @@ async function openFile(path: string) {
   } else if (!image) $("#doc").append(office(result.data, ext));
   draw();
 }
-let jobsVersion = 0;
 let unboundJobs = false;
 const jobsOwner = () => (unboundJobs ? "" : sid);
-const jobStatus = {
-  running: "运行中",
-  stopping: "正在停止",
-  completed: "已完成",
-  killed: "已取消",
-  failed: "已失败",
-};
-async function renderJobs(): Promise<void> {
-  const version = ++jobsVersion;
-  const owner = jobsOwner();
-  const jobs: (import("../shared/types.ts").JobInfo & { output: string })[] =
-    await api("jobs", { space, sid: owner });
-  if (owner !== jobsOwner()) return;
-  if (jobsVersion !== version || tab !== "jobs" || !$("#jobRows")) return;
-  const root = $("#jobRows");
-  for (const row of root.querySelectorAll("details"))
-    if (!jobs.some((j) => row.id === "job-" + j.id)) row.remove();
-  if (!jobs.length) return void html(root, empty("没有后台任务"));
-  root.querySelector(".zero")?.remove();
-  for (const j of jobs.reverse()) {
-    let node = document.getElementById("job-" + j.id) as HTMLDetailsElement;
-    if (!node) {
-      node = document.createElement("details");
-      node.id = "job-" + j.id;
-      node.open = true;
-      html(
-        node,
-        "<summary></summary><small></small><pre></pre>" +
-          row(
-            btn("copyJob", "复制", "copy", j.id),
-            btn("expandJob", "展开", "chevrons-down", j.id),
-            btn("kill", "停止", "square", j.id),
-          ),
-      );
-      root.prepend(node);
-      draw();
-    }
-    node.querySelector("summary").textContent =
-      mask(j.label) +
-      " · " +
-      jobStatus[j.status] +
-      (j.code === null ? "" : " · 退出 " + j.code);
-    node.querySelector("small").textContent =
-      (j.kind === "pwsh" ? "PowerShell" : "Bash") +
-      " · " +
-      time(j.started) +
-      (j.ended
-        ? " · " + ((j.ended - j.started) / 1000).toFixed(1) + " 秒"
-        : "") +
-      (j.signal ? " · " + j.signal : "") +
-      (j.reason ? " · " + j.reason : "") +
-      (j.dropped ? " · 较早的 " + j.dropped + " 个字符已丢弃" : "");
-    const pre = node.querySelector("pre");
-    const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
-    const lines = j.output.split("\n");
-    const expand = node.querySelector<HTMLButtonElement>(
-      "[data-act=expandJob]",
-    );
-    const expanded = node.dataset.expanded === "true";
-    expand.hidden = lines.length <= 16;
-    expand.querySelector("span").textContent = expanded
-      ? "收起"
-      : "展开其余 " + Math.max(0, lines.length - 16) + " 行";
-    pre.textContent = mask(
-      (expanded ? j.output : lines.slice(-16).join("\n")) || "（无输出）",
-    );
-    if (atEnd) pre.scrollTop = pre.scrollHeight;
-    node.querySelector<HTMLButtonElement>("[data-act=kill]").hidden =
-      j.status !== "running";
-  }
+let jobPanel: ReturnType<typeof mountJobs> | undefined;
+function dropJobs() {
+  jobPanel?.close();
+  jobPanel = undefined;
 }
 async function panel(name: string) {
   if (
@@ -1871,6 +1836,7 @@ async function panel(name: string) {
   )
     return;
   editFile = null;
+  dropJobs();
   tab = name;
   $("#drawer").hidden = false;
   html(
@@ -1968,13 +1934,19 @@ async function panel(name: string) {
             )
           : "",
         btn("job", "运行命令", "play"),
-        btn("panel", "刷新", "refresh-cw", "jobs"),
+        btn("refreshJobs", "刷新", "refresh-cw"),
       ) +
         '<p class="sub">' +
         (jobsOwner() ? "当前会话" : "工作区内未绑定会话的手动任务") +
-        '</p><div id="jobRows"></div>',
+        '</p><div id="jobPanel"></div>',
     );
-    await renderJobs();
+    jobPanel = mountJobs(
+      $("#jobPanel"),
+      api,
+      { space, sid: jobsOwner() },
+      mask,
+    );
+    await jobPanel.refresh();
   }
   if (tab === "outline")
     html(
@@ -1995,7 +1967,8 @@ async function panel(name: string) {
     );
   draw();
 }
-function resizeInput() {
+function syncInput() {
+  drafts.edit(composer, promptBox.value);
   promptBox.style.height = "auto";
   promptBox.style.height = Math.min(210, promptBox.scrollHeight) + "px";
   updateSend();
@@ -2003,15 +1976,16 @@ function resizeInput() {
 function renderFiles() {
   html(
     "#attachments",
-    files
+    composer.files
       .map((f, i) => btn("drop", f.name, "x", i, "chip", "移除 " + f.name))
       .join(""),
   );
   updateSend();
 }
 async function attach(input: FileList) {
+  const owner = composer;
   for (const f of input) {
-    if (f.size > 5 * 1024 * 1024 || files.length >= 6) {
+    if (f.size > 5 * 1024 * 1024 || owner.files.length >= 6) {
       toast("最多 6 个附件，单个不超过 5 MB");
       continue;
     }
@@ -2022,7 +1996,7 @@ async function attach(input: FileList) {
         reader.onerror = fail;
         reader.readAsDataURL(f);
       });
-      files.push({
+      drafts.addFile(owner, {
         name: f.name,
         image: { type: "image", mimeType: f.type, data },
       });
@@ -2034,7 +2008,7 @@ async function attach(input: FileList) {
           r.onerror = fail;
           r.readAsDataURL(f);
         });
-        files.push({ name: f.name, text: officeText(data, f.name) });
+        drafts.addFile(owner, { name: f.name, text: officeText(data, f.name) });
         continue;
       }
       const text = await f.text();
@@ -2042,10 +2016,10 @@ async function attach(input: FileList) {
         toast("仅支持图片与不超过 6 万字符的文本");
         continue;
       }
-      files.push({ name: f.name, text });
+      drafts.addFile(owner, { name: f.name, text });
     }
   }
-  renderFiles();
+  if (owner === composer) renderFiles();
 }
 function officeText(data: string, name: string) {
   const doc = office(data, name.split(".").pop().toLowerCase());
@@ -2059,9 +2033,11 @@ function officeText(data: string, name: string) {
     .slice(0, 60000);
 }
 async function reference(kind: string, id: string) {
+  const owner = composer;
+  const revision = owner.revision;
   if (kind === "chat") {
     const h: History = await api("history", { id });
-    files.push({
+    drafts.addFile(owner, {
       name: h.session.title,
       text: h.messages
         .map((m) => m.role + " " + textOf(m))
@@ -2070,10 +2046,10 @@ async function reference(kind: string, id: string) {
     });
   } else if (/\.(docx|xlsx|pptx)$/i.test(id)) {
     const { data } = await api("image", { space, path: id });
-    files.push({ name: id, text: officeText(data, id) });
+    drafts.addFile(owner, { name: id, text: officeText(data, id) });
   } else if (/\.(png|jpg|jpeg|webp|gif)$/i.test(id)) {
     const { data } = await api("image", { space, path: id });
-    files.push({
+    drafts.addFile(owner, {
       name: id,
       image: {
         type: "image",
@@ -2082,12 +2058,15 @@ async function reference(kind: string, id: string) {
         data,
       },
     });
-  } else
-    files.push({
-      name: id,
-      text: (await api("read", { space, path: id })).text.slice(0, 60000),
-    });
-  promptBox.value = promptBox.value.replace(/@[^\s@]*$/, "");
+  } else {
+    const file = await api("read", { space, path: id });
+    drafts.addFile(owner, { name: id, text: file.text.slice(0, 60000) });
+  }
+  if (owner.revision === revision)
+    drafts.edit(owner, owner.text.replace(/@[^\s@]*$/, ""));
+  if (owner !== composer) return;
+  promptBox.value = owner.text;
+  syncInput();
   renderFiles();
   promptBox.focus();
 }
@@ -2105,10 +2084,11 @@ const commands = [
   ["new", "/new  新建会话", "plus"],
 ];
 async function suggestions() {
+  const owner = composer;
   const text = promptBox.value;
   if (/^\/[^\s]*$/.test(text)) {
     const skills: string[] = await api("skills", { space });
-    if (promptBox.value !== text) return;
+    if (owner !== composer || promptBox.value !== text) return;
     menu(
       promptBox,
       [
@@ -2132,7 +2112,7 @@ async function suggestions() {
       pattern: "**/*",
       filename: q,
     });
-    if (promptBox.value !== text) return;
+    if (owner !== composer || promptBox.value !== text) return;
     menu(promptBox, [
       ...state.sessions
         .filter(
@@ -2150,9 +2130,11 @@ async function suggestions() {
     ]);
   } else pop.hidden = true;
 }
-let sending = false;
 async function send(steer = false): Promise<unknown> {
-  if (sending) return;
+  const owner = composer;
+  if (owner.sending) return;
+  const { revision } = owner;
+  const files = owner.files.slice();
   const raw = promptBox.value.trim();
   if (!raw && !files.length) {
     if (hasRun()) await api("stop", { id: sid });
@@ -2160,9 +2142,12 @@ async function send(steer = false): Promise<unknown> {
   }
   if (/^\/plan (on|off)$/.test(raw)) {
     await update({ mode: raw.endsWith("on") ? "plan" : "normal" });
+    if (owner.revision !== revision) return;
+    drafts.edit(owner, "");
+    if (owner !== composer) return;
     promptBox.value = "";
     pop.hidden = true;
-    resizeInput();
+    syncInput();
     return;
   }
   if (runtimeCommands().some((c) => c.path === raw)) {
@@ -2173,7 +2158,7 @@ async function send(steer = false): Promise<unknown> {
   if (command) {
     promptBox.value = "";
     pop.hidden = true;
-    resizeInput();
+    syncInput();
     return action(command[0], "", promptBox);
   }
   const images = files.filter((f) => f.image).map((f) => f.image);
@@ -2185,34 +2170,44 @@ async function send(steer = false): Promise<unknown> {
       .filter((f) => !f.image)
       .map((f) => "附件 " + f.name + "\n" + f.text),
   ].join("\n\n");
-  sending = true;
+  const requestId = drafts.requestId(owner, steer);
+  let target = owner.id;
+  owner.sending = true;
+  updateSend();
   try {
-    if (!sid) {
-      const session = await api("new", { ...draft, space });
-      sid = session.id;
-      if (tab === "jobs") await panel("jobs");
-      localStorage.sid = sid;
-      state.sessions.unshift(session);
+    if (!target) {
+      const session = await api("new", { ...draft, space: owner.space });
+      target = session.id;
+      if (!drafts.bind(owner, target)) return;
+      // An older /state response must not discard the newly bound draft.
+      appliedSequence = ++refreshSequence;
+      if (!byId("sessions", session.id)) state.sessions.unshift(session);
+      if (owner === composer && owner.id === target) {
+        sid = target;
+        drafts.select(owner);
+        if (tab === "jobs") await panel("jobs");
+      }
       renderSidebar();
     }
     await api("prompt", {
-      id: sid,
+      id: target,
       text,
       images,
       steer,
-      requestId: crypto.randomUUID(),
+      requestId,
     });
-    promptBox.value = "";
-    files = [];
-    renderFiles();
-    resizeInput();
-    sessionStorage.removeItem("draft:" + sid);
-    sessionStorage.removeItem("draft:");
-    sticky = true;
-    pop.hidden = true;
+    drafts.submitted(owner, revision, files);
+    if (owner === composer) {
+      promptBox.value = owner.text;
+      renderFiles();
+      syncInput();
+      sticky = true;
+      if (!owner.text) pop.hidden = true;
+    }
     await refresh();
   } finally {
-    sending = false;
+    owner.sending = false;
+    if (owner === composer) updateSend();
   }
 }
 async function searchSessions() {
@@ -2298,7 +2293,7 @@ async function action(
     /^\/[^\s]*$/.test(promptBox.value)
   ) {
     promptBox.value = "";
-    resizeInput();
+    syncInput();
   }
   if (act === "close") {
     modal.close();
@@ -2496,7 +2491,7 @@ async function action(
   }
   if (act === "quote") {
     const quote = textOf(messages[+id]);
-    files.push({
+    drafts.addFile(composer, {
       name: "消息 · " + quote.slice(0, 20),
       text: quote.slice(0, 28000),
     });
@@ -2606,14 +2601,21 @@ async function action(
     if (!confirm("回退到这条消息？之后的消息将被移除，磁盘改动不会撤销。"))
       return;
     const msg = messages[index];
+    const owner = composer;
+    const revision = owner.revision;
     await api("truncate", { id: sid, index });
+    if (owner !== composer) return;
     await loadHistory();
+    if (owner !== composer || owner.revision !== revision) return;
     promptBox.value = textOf(msg);
-    files = content(msg)
-      .filter((c) => c.type === "image")
-      .map((image) => ({ name: "图片", image }));
+    drafts.setFiles(
+      composer,
+      content(msg)
+        .filter((c) => c.type === "image")
+        .map((image) => ({ name: "图片", image })),
+    );
     renderFiles();
-    resizeInput();
+    syncInput();
     promptBox.focus();
     if (act === "retry") await send();
     return;
@@ -2661,30 +2663,37 @@ async function action(
   if (act === "upload") return $("#upload").click();
   if (act === "ref" || act === "commands") {
     promptBox.value += act === "ref" ? "@" : "/";
+    syncInput();
     promptBox.focus();
     return suggestions();
   }
   if (act === "fileRef" || act === "chatRef")
     return reference(act === "fileRef" ? "file" : "chat", id);
   if (act === "drop") {
-    files.splice(+id, 1);
+    drafts.setFiles(
+      composer,
+      composer.files.filter((_, i) => i !== +id),
+    );
     renderFiles();
     return;
   }
   if (act === "skill") {
     const p = byId("plugins", id);
     promptBox.value = p.content + "\n";
-    resizeInput();
+    syncInput();
     promptBox.focus();
     return;
   }
   if (act === "localSkill") {
+    const owner = composer;
+    const revision = owner.revision;
     const file = await api("read", {
       space,
       path: ".agents/skills/" + id + "/SKILL.md",
     });
+    if (owner !== composer || owner.revision !== revision) return;
     promptBox.value = file.text + "\n";
-    resizeInput();
+    syncInput();
     promptBox.focus();
     return;
   }
@@ -2976,7 +2985,7 @@ async function action(
       }
       promptBox.value =
         (promptBox.value ? promptBox.value + "\n" : "") + plugin.content;
-      resizeInput();
+      syncInput();
       promptBox.focus();
       return;
     }
@@ -3132,6 +3141,7 @@ async function action(
   }
   if (act === "logout") {
     await api("logout");
+    clearDrafts();
     location.reload();
     return;
   }
@@ -3213,7 +3223,7 @@ async function action(
     navigate("chat");
     promptBox.value =
       (promptBox.value ? promptBox.value + "\n" : "") + c.prompt;
-    resizeInput();
+    syncInput();
     promptBox.focus();
     return;
   }
@@ -3385,34 +3395,24 @@ async function action(
     unboundJobs = !unboundJobs;
     return panel("jobs");
   }
-  if (act === "expandJob") {
-    const node = $("#job-" + id);
-    node.dataset.expanded = String(node.dataset.expanded !== "true");
-    return renderJobs();
-  }
-  if (act === "copyJob") {
-    const jobs = await api("jobs", { space, sid: jobsOwner() });
-    const job = jobs.find((j: { id: string }) => j.id === id);
-    if (job) {
-      await navigator.clipboard.writeText(mask(job.output));
-      toast("已复制任务输出");
-    }
-    return;
-  }
-  if (act === "job")
+  if (act === "refreshJobs") return jobPanel?.refresh();
+  if (["expandJob", "copyJob", "downloadJob", "kill"].includes(act))
+    return jobPanel?.action(act, id);
+  if (act === "job") {
+    const owner = { space, sid: jobsOwner() };
+    const panelAtOpen = jobPanel;
     return ask(
       "运行后台命令",
       "以服务进程权限执行，最长 " + (state.settings.timeout || 600) + " 秒",
       "",
       async (command) => {
-        await api("job", { space, command, sid: jobsOwner() });
-        await panel("jobs");
+        if (!panelAtOpen || panelAtOpen !== jobPanel)
+          throw Error("任务面板已切换，请重新确认命令");
+        await api("job", { ...owner, command });
+        if (panelAtOpen === jobPanel) await jobPanel.refresh();
       },
       "area",
     );
-  if (act === "kill") {
-    await api("kill", { space, id, sid: jobsOwner() });
-    return panel("jobs");
   }
   if (act === "newTerminal")
     return terminal("create", "", {
@@ -3531,7 +3531,7 @@ $("#stream").onscroll = (e) => {
   sticky = t.scrollHeight - t.scrollTop - t.clientHeight < 90;
 };
 promptBox.oninput = guard(async () => {
-  resizeInput();
+  syncInput();
   await suggestions();
 });
 promptBox.onpaste = guard(async (e) => {
@@ -3555,6 +3555,7 @@ async function boot(token: string) {
   theme();
   if (token) await api("login", { token });
   state = await api("state");
+  const previous = drafts.restore(state);
   const selected =
     token &&
     state.models.find((m) => m.id === launchModel && m.source === "codex");
@@ -3564,8 +3565,8 @@ async function boot(token: string) {
   $("#app").hidden = false;
   $("#app").classList.toggle("fold", narrow.matches);
   await openSession(
-    selected ? "" : byId("sessions", localStorage.sid)?.id || "",
-    spaceOf(localStorage.space).id,
+    selected ? "" : byId("sessions", previous.id)?.id || "",
+    spaceOf(previous.space).id,
   );
   events();
 }
