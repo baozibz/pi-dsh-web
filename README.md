@@ -4,7 +4,7 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
-**[架构图解](ARCHITECTURE.md)** · [六页图册 PDF](docs/architecture.pdf) · **[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [离线阅读与下载排查](docs/README.md#docs) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+**[接入 OpenCode](OPENCODE.md)** · **[架构图解](ARCHITECTURE.md)** · [六页图册 PDF](docs/architecture.pdf) · **[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [离线阅读与下载排查](docs/README.md#docs) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
 
 **只想看文档？** 直接打开[图解手册](docs/README.md)，无需下载文件或启动服务。提示「未知文件格式（guide.zip）」时，页面可能正在尝试预览压缩包。可改用下方的[单页阅读](#选择阅读方式)。
 
@@ -28,6 +28,12 @@ npm start
 3. 展开工具结果核对编号，切换到轨迹查看参数与返回值，再刷新页面检查历史。
 
 ![本机 Qwen3 使用 Pi 工具读取随机编号的浏览器实测](assets/chat.png)
+
+## 切换 Pi 和 OpenCode
+
+默认使用 Pi。要让 OpenCode 调度模型请求和工具调用，在运行服务的机器上安装支持 ACP 的 OpenCode CLI，把原生可执行文件的绝对路径写入根目录 `.env` 的 `PI_OPENCODE_BIN`。重启服务后，在输入框上方点 **Pi → OpenCode**，右下角仍可选择 Codex、本机 Ollama 或兼容模型。切换前请等待当前一轮结束。
+
+两个后端共用工作台的历史、审批、文件工具、插件和后台任务。OpenCode 每次提示使用独立进程，不导入用户的 OpenCode 登录和插件。详见[安装命令、真实截图、时序图和故障排查](OPENCODE.md)。Docker 用户可选用[只读挂载 Linux CLI 的覆盖模板](OPENCODE.md#docker-可选配置)。
 
 ## 接入模型
 
@@ -75,7 +81,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 ## 架构总览
 
-浏览器提交消息，Node 服务验证身份并组装本轮工具。Pi 把模型请求交给工具执行器，再将结果送回模型。网页通过 SSE 接收回复。交互终端另走 WebSocket。
+浏览器提交消息，Node 服务验证身份并组装本轮工具。默认后端 Pi 把模型请求交给工具执行器，再将结果送回模型。网页通过 SSE 接收回复。交互终端另走 WebSocket。
 
 ![浏览器、Node 服务、Pi 引擎、模型端点、工具与 SQLite 的连接](assets/architecture/overview.svg)
 
@@ -122,11 +128,12 @@ npm run plugin:new -- my-count
 
 ## 中文图解手册
 
-用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 6 张架构图和 11 张工作台截图，带标号的图片可对照下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
+用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 6 张架构图和 12 张工作台截图，带标号的图片可对照下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
 
 | 想解决的问题 | 从这里开始 |
 | --- | --- |
 | 怎么确认模型真的读过文件？ | [读出第一个编号](docs/README.md#start) · [工具调用和返回值](docs/README.md#engine) |
+| 想用 OpenCode 跑同一次读取？ | [切换后端和验证结果](OPENCODE.md) · [两种后端的调用过程](docs/README.md#engine) |
 | 允许一次会写入什么，能撤销吗？ | [权限选择](docs/README.md#profiles) · [逐行看差异与冲突](docs/README.md#files) |
 | 页面刷新后，哪些内容还在？ | [事件与重连](docs/README.md#browser) · [历史和压缩](docs/README.md#history) |
 | 关闭侧栏会终止后台命令吗？ | [后台任务、等待和停止](docs/README.md#terminal) |
@@ -151,7 +158,7 @@ curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/inde
 
 如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 213 处源码定位，对应 [7e7807d](https://github.com/baozibz/pi-dsh-web/commit/7e7807d37ca20b07c98cc38d614bb6e59fa33d56)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 223 处源码定位，对应 [6f2cc98](https://github.com/baozibz/pi-dsh-web/commit/6f2cc9830950160b8204d5759cb50b6fb1e3ab08)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
@@ -176,6 +183,9 @@ npm run verify-write
 npm run verify-jobs
 npm run verify-team
 npm run verify-extensions
+# 已配置 PI_OPENCODE_BIN 时可执行，第二条会实际请求模型
+npm run verify-opencode
+npm run verify-opencode-real
 # 已启用 PI_CODEX_MODEL 时可执行
 npm run verify-codex
 npm run verify-codex-job
@@ -184,6 +194,8 @@ npm run verify-codex-extension
 ```
 
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
+- `npm run verify-opencode` 读取 `.env` 并运行 OpenCode 测试。要在 `npm test` 里运行所有 CLI 用例，请先在当前终端导出 `PI_OPENCODE_BIN`。未设置时会跳过需要 CLI 的用例。
+- `npm run verify-opencode-real` 通过浏览器验证 OpenCode 和模型的真实工具调用、刷新持久化及切回 Pi。可用 `TEST_MODEL` 指定本机 Ollama 模型，未指定时使用 Codex。
 - `npm run real` 实际调用本机 Ollama，默认使用 `qwen2.5:7b`，核对工具读取值和最终回答。
 - `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
 - `npm run verify-jobs` 用 Edge 检查会话隔离、输出、退出码、停止和刷新。`npm run verify-codex-job` 让 Codex 发起后台读取，用 `job_output` 取回随机值并验证任务 ID。测试只放行一次指定的文件读取命令。
@@ -191,7 +203,9 @@ npm run verify-codex-extension
 - `npm run verify-extensions` 用 Edge 验证配置、热重载、快捷指令和手机布局。`npm run verify-codex-extension` 使用已登录的 Codex 实测插件工具和随机标签，会消耗模型额度。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上通过 37 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
+本次在 Windows 和 Node.js 24.22 上启用 OpenCode 1.19.6 后通过 44 项测试。使用 OpenCode 分别连接 Codex `gpt-6.3-astra` 和 Ollama `qwen2.5:7b`，两次都在浏览器里核对了工具读取的随机编号。
+
+此前对默认 Pi 后端的验证也覆盖了真实模型。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[终端和 MCP](server/process.ts)、[后台任务](server/jobs.ts)、[日历规则](server/schedule.ts) 和 [子会话](server/agents.ts) 阅读实现。
 

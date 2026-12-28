@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · 7e7807d",
+  "version": "0.1.0 · 6f2cc98",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "7e7807d37ca20b07c98cc38d614bb6e59fa33d56",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56",
+  "revision": "6f2cc9830950160b8204d5759cb50b6fb1e3ab08",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 7e7807d，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。 六张架构图依据代码和部署模板绘制，图上的箭头表示控制或数据流向。",
+  "scope": "本书对应 Pi DSH Web 的 6f2cc98，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。第 7 章的 OpenCode 截图来自实际 Codex 请求。Docker、外部搜索服务和第三方扩展需要各自验证。六张架构图依据代码和部署模板绘制，图上的箭头表示控制或数据流向。",
   "picks": [
     [
       "读出第一个编号",
@@ -244,8 +244,8 @@
         {
           "source": [
             "server/main.ts",
-            33,
-            43,
+            34,
+            44,
             "const db = new Store"
           ]
         },
@@ -329,8 +329,8 @@
         {
           "source": [
             "server/main.ts",
-            601,
-            612,
+            611,
+            622,
             "const server = createServer"
           ]
         },
@@ -425,13 +425,13 @@
         {
           "h3": "从哪张图开始追一次请求？"
         },
-        "以标准模式为例，浏览器用 HTTP 提交问题。服务端依据会话组装历史、模型和工具，Pi 负责把工具请求交给执行器，再把结果交回模型。消息结束后 Engine 写入 SQLite，并把完成的消息推给页面。交互终端的按键走单独的 WebSocket 连接。",
+        "以默认的 Pi 后端和标准模式为例，浏览器用 HTTP 提交问题。服务端依据会话组装历史、模型和工具，Pi 负责把工具请求交给执行器，再把结果交回模型。消息结束后 Engine 写入 SQLite，并把完成的消息推给页面。交互终端的按键走单独的 WebSocket 连接。",
         {
           "source": [
             "server/engine.ts",
-            913,
-            924,
-            "const agent = createAgent(model"
+            936,
+            958,
+            "s.backend === \"opencode\""
           ]
         },
         {
@@ -499,11 +499,11 @@
           "links": [
             [
               "完整架构图解",
-              "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56/ARCHITECTURE.md"
+              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/ARCHITECTURE.md"
             ],
             [
               "六页 PDF 图册",
-              "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56/docs/architecture.pdf"
+              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/docs/architecture.pdf"
             ]
           ]
         }
@@ -556,16 +556,16 @@
         {
           "source": [
             "server/main.ts",
-            46,
-            52,
+            47,
+            53,
             "const token = process.env.PI_TOKEN"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            695,
-            697,
+            705,
+            707,
             "process.env.PI_TOKEN ? \"\""
           ]
         },
@@ -581,8 +581,8 @@
               "页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。",
               [
                 "web/app.ts",
-                4306,
-                4311,
+                4367,
+                4372,
                 "const launchToken ="
               ]
             ],
@@ -592,8 +592,8 @@
               "服务校验启动令牌，成功后返回该设备独立的 Cookie。",
               [
                 "server/main.ts",
-                646,
-                650,
+                656,
+                660,
                 "if (path === \"/api/login\")"
               ]
             ],
@@ -603,8 +603,8 @@
               "有 Origin 时先比对主机与端口，再检查 Bearer 或设备 Cookie。",
               [
                 "server/main.ts",
-                60,
-                66,
+                61,
+                67,
                 "function verify("
               ]
             ]
@@ -698,16 +698,16 @@
         {
           "source": [
             "server/main.ts",
-            104,
-            111,
+            106,
+            113,
             "Number(b.id === process.env.PI_CODEX_MODEL)"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            3571,
-            3576,
+            3632,
+            3637,
             "if (act === \"setModel\")"
           ]
         },
@@ -734,7 +734,7 @@
               [
                 "server/models.ts",
                 87,
-                105,
+                104,
                 "config.source === \"codex\""
               ]
             ],
@@ -832,8 +832,8 @@
         {
           "source": [
             "web/app.ts",
-            2653,
-            2666,
+            2687,
+            2700,
             "async function send("
           ]
         },
@@ -905,8 +905,8 @@
               "首条消息发出前取得新的会话 ID。",
               [
                 "web/app.ts",
-                2690,
-                2697,
+                2724,
+                2731,
                 "const session = await api(\"new\""
               ]
             ],
@@ -916,8 +916,8 @@
               "空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。",
               [
                 "server/main.ts",
-                329,
-                335,
+                339,
+                345,
                 "if (engine.active.has(id))"
               ]
             ],
@@ -927,8 +927,8 @@
               "把思考和正文增量区分为两个键。",
               [
                 "server/engine.ts",
-                933,
-                941,
+                970,
+                983,
                 "e.type === \"message_update\""
               ]
             ],
@@ -938,8 +938,8 @@
               "只处理当前会话的消息，结束后重新请求历史。",
               [
                 "web/app.ts",
-                1325,
-                1341,
+                1337,
+                1353,
                 "if (ev === \"message\")"
               ]
             ]
@@ -983,8 +983,8 @@
         {
           "source": [
             "web/app.ts",
-            1311,
             1323,
+            1335,
             "if (data.sid !== sid) return"
           ]
         },
@@ -995,8 +995,8 @@
         {
           "source": [
             "server/engine.ts",
-            820,
-            835,
+            828,
+            843,
             "const running = this.active.get(id)"
           ]
         },
@@ -1004,8 +1004,8 @@
         {
           "source": [
             "server/engine.ts",
-            829,
-            836,
+            837,
+            844,
             "if (input.steer)"
           ]
         },
@@ -1016,8 +1016,8 @@
         {
           "source": [
             "web/app.ts",
-            1344,
-            1349,
+            1356,
+            1361,
             "source.onopen ="
           ]
         },
@@ -1025,8 +1025,8 @@
         {
           "source": [
             "server/main.ts",
-            127,
-            139,
+            129,
+            141,
             "case \"history\":"
           ]
         },
@@ -1134,16 +1134,16 @@
         {
           "source": [
             "server/main.ts",
-            127,
-            140,
+            129,
+            142,
             "case \"history\":"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            337,
-            343,
+            347,
+            353,
             "case \"answer\":"
           ]
         },
@@ -1154,8 +1154,8 @@
         {
           "source": [
             "server/main.ts",
-            619,
-            632,
+            629,
+            642,
             "path === \"/api/events\""
           ]
         },
@@ -1201,8 +1201,8 @@
         {
           "source": [
             "server/main.ts",
-            398,
-            409,
+            408,
+            419,
             "case \"jobs\":"
           ]
         }
@@ -1213,7 +1213,7 @@
       "id": "engine",
       "title": "Pi 怎样把模型的 read 请求变成文本？",
       "blocks": [
-        "模型只产生工具名和参数。Pi 按传入的工具定义执行，得到结果后继续请求模型。本例中的最终编号必须与临时文件的实际内容相符。",
+        "默认后端为 Pi。工具调用由模型给出名称和参数，Pi 按传入的工具定义执行，得到结果后继续请求模型。本例中的最终编号必须与临时文件的实际内容相符。",
         {
           "h3": "为什么读一个文件会看到两次助手消息？"
         },
@@ -1252,8 +1252,8 @@
         {
           "source": [
             "server/engine.ts",
-            57,
-            69,
+            58,
+            70,
             "function safeHistory"
           ]
         },
@@ -1265,8 +1265,8 @@
               "根据会话、模型和权限建立本轮工具表。",
               [
                 "server/engine.ts",
-                911,
-                917,
+                919,
+                921,
                 "const tools = await this.tools"
               ]
             ],
@@ -1276,8 +1276,8 @@
               "普通兼容端点使用 streamSimple，按顺序执行工具。Codex 另走专用分支。",
               [
                 "server/models.ts",
-                133,
-                147,
+                106,
+                120,
                 "streamSimple(model, context, params)"
               ]
             ],
@@ -1287,8 +1287,8 @@
               "read 接受相对路径，按行号和行数截取文本。",
               [
                 "server/engine.ts",
-                451,
-                462,
+                459,
+                470,
                 "Read a UTF-8 workspace"
               ]
             ],
@@ -1298,9 +1298,9 @@
               "保存已结束消息，另发消息事件给客户端。",
               [
                 "server/engine.ts",
-                957,
-                961,
-                "this.db.append(id, record)"
+                925,
+                935,
+                "this.db.append(id, message)"
               ]
             ]
           ]
@@ -1350,8 +1350,8 @@
         {
           "source": [
             "server/engine.ts",
-            460,
-            470,
+            468,
+            478,
             "const start = Math.max(0, offset"
           ]
         },
@@ -1387,28 +1387,28 @@
         {
           "source": [
             "server/main.ts",
-            107,
-            110,
+            109,
+            112,
             ".map(({ key, ...m })"
           ]
         },
         {
           "h3": "为什么工具会中途停下"
         },
-        "finishTurn 计步。默认上限为 24 步，到达上限且仍有工具结果时记录错误。用户停止会调用 abort。若服务被强制终止，下次启动把原来仍在运行的会话标成 interrupted。",
+        "Pi 在 finishTurn 计步。默认上限为 24 步，到达上限且仍有工具结果时记录错误。用户停止会调用 abort。若服务被强制终止，下次启动把原来仍在运行的会话标成 interrupted。",
         {
           "source": [
             "server/engine.ts",
-            918,
-            926,
+            955,
+            967,
             "finishTurn:"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            97,
-            104,
+            98,
+            105,
             "status: \"interrupted\""
           ]
         },
@@ -1482,8 +1482,8 @@
         {
           "source": [
             "server/models.ts",
-            116,
-            131,
+            158,
+            177,
             "api: \"openai-completions\""
           ]
         },
@@ -1494,8 +1494,8 @@
         {
           "source": [
             "server/main.ts",
-            329,
-            340,
+            339,
+            350,
             "if (engine.active.has(id)) return engine.run"
           ]
         },
@@ -1503,8 +1503,8 @@
         {
           "source": [
             "web/app.ts",
-            834,
             846,
+            858,
             "const req = state.approvals.find"
           ]
         },
@@ -1549,17 +1549,155 @@
         {
           "source": [
             "server/engine.ts",
-            957,
-            963,
-            "this.db.append(id, record)"
+            925,
+            935,
+            "this.db.append(id, message)"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1336,
             1348,
+            1360,
             "if (ev === \"finished\")"
+          ]
+        },
+        {
+          "h3": "换成 OpenCode 后，谁来读取同一份文件？"
+        },
+        "在运行服务的机器上安装支持 ACP 的 OpenCode CLI。把原生可执行文件的绝对路径写入根目录 .env 的 PI_OPENCODE_BIN，重启服务。Windows 请指向 opencode.exe。示例用 1.19.6。路径有效时，输入框上方的 Pi 菜单会提供 OpenCode，右下角继续选择原来的模型。",
+        "在标准模式下设置「仅可查看」，把新编号存到 note.txt，发送「请用 read 读取 note.txt，只回复编号」。对照工具卡和文件内容。待本轮结束后切回 Pi，历史和模型仍在。已有会话记住自己的后端。浏览器还会把最近一次选择用于新草稿。",
+        {
+          "source": [
+            "web/app.ts",
+            3614,
+            3621,
+            "if (act === \"setBackend\")"
+          ]
+        },
+        {
+          "source": [
+            "server/opencode.ts",
+            26,
+            35,
+            "export function backend"
+          ]
+        },
+        {
+          "flow": [
+            [
+              "工作台",
+              "装配会话、权限和工具",
+              "profiles"
+            ],
+            [
+              "OpenCode",
+              "通过 ACP 启动本轮对话",
+              "engine"
+            ],
+            [
+              "工具桥接",
+              "核对 read 调用并读取文件",
+              "files"
+            ],
+            [
+              "工作台",
+              "保存结果并推送浏览器",
+              "browser"
+            ]
+          ]
+        },
+        "ACP 是工作台和 OpenCode 进程交换请求的协议。每次提示都会启动独立的进程。OpenCode 通过模型接口发起下一步请求，通过 MCP 接口调用本轮工具。模型看到原始工具名，CLI 使用本轮分配的别名。两个接口只监听本机回环地址，使用本轮独立令牌。",
+        {
+          "source": [
+            "server/opencode.ts",
+            121,
+            131,
+            "const proc = spawn"
+          ]
+        },
+        {
+          "source": [
+            "server/opencode.ts",
+            186,
+            205,
+            "method: \"session/new\""
+          ]
+        },
+        "OpenCode 决定何时请求模型、调用哪一个已返回的工具和何时结束。工作台把保存的原始历史、提示及可用工具交给 Pi AI，保留 Codex 的调用标识和图片内容。CLI 不继承工作台的模型密钥，也不导入用户的 OpenCode 登录、内置工具和插件。工作台选择过的模型仍会收到对话和工具内容。",
+        {
+          "source": [
+            "server/opencode-bridge.ts",
+            237,
+            244,
+            "const context = normalizeContext"
+          ]
+        },
+        {
+          "source": [
+            "server/models.ts",
+            182,
+            203,
+            "export function streamModel"
+          ]
+        },
+        "收到工具请求后，服务端只接受原始模型请求中尚未执行且参数相同的调用。核对后移出待执行列表，再验证参数、执行工作台工具、保存结果。只读会话里如果模型仍然要求 write，这一轮会报错，文件保持不变。切换到修改前询问后，写入请求必须先得到批准。",
+        {
+          "source": [
+            "server/opencode-bridge.ts",
+            174,
+            193,
+            "const index = this.pending.findIndex"
+          ]
+        },
+        {
+          "table": [
+            [
+              "看到的结果",
+              "接下来检查什么"
+            ],
+            [
+              "菜单里只有如何启用",
+              "服务账号能否执行该路径，是否重启并刷新页面"
+            ],
+            [
+              "ACP 初始化失败",
+              "确认 CLI 支持 HTTP MCP 和 --pure，检查回环访问"
+            ],
+            [
+              "工具停止但后台命令还在运行",
+              "对话和后台作业有各自的生命周期。到后台面板停止对应命令"
+            ],
+            [
+              "切换按钮提示本轮未结束",
+              "等待结束或停止。运行时服务端会拒绝更换后端"
+            ]
+          ]
+        },
+        {
+          "code": [
+            "先验证工作台，再发真实请求",
+            "npm run verify-opencode\nnpm run verify-opencode-real"
+          ]
+        },
+        "第一条用本机预设模型响应驱动真实 CLI，未配置程序的环境会跳过依赖 CLI 的用例。第二条通过浏览器实际发出模型请求，会产生模型用量。默认使用已配置的 Codex，设置 TEST_MODEL 可改用本机 Ollama。",
+        {
+          "source": [
+            "test/real-opencode.ts",
+            41,
+            66,
+            "const expected = readFileSync"
+          ]
+        },
+        {
+          "verified": "在 Windows 上用 OpenCode 1.19.6 分别接入 gpt-6.3-astra 和 qwen2.5:7b。两次都实际调用 read，返回了新文件的随机编号，刷新后保留后端选择并能切回 Pi。"
+        },
+        {
+          "links": [
+            [
+              "安装命令、进程时序和 Docker 模板",
+              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/OPENCODE.md"
+            ]
           ]
         },
         {
@@ -1583,6 +1721,13 @@
           "alt": "浏览器发送请求，Pi 将工具表发送给模型，用户批准后 Worker 执行文本统计，工具回执再交给模型",
           "caption": "示例使用第 14 章的文本统计插件。实线是请求，横向虚线是回传。读到第 ③ 步时先看审批卡，只有通过第二次实例校验才会发生第 ④ 步。",
           "width": 960
+        },
+        {
+          "heading": "换成 OpenCode 后，谁来读取同一份文件？",
+          "image": "opencode",
+          "alt": "输入框上方选择 OpenCode，下方选择仅可查看与 Codex，工具返回了 note.txt 中的编号",
+          "caption": "这是一次真实的浏览器测试。先确认上方的 OpenCode，再看右下的模型名。展开 read 检查返回内容，实际编号每次运行都会变化。",
+          "width": 900
         }
       ]
     },
@@ -1715,8 +1860,8 @@
         {
           "source": [
             "server/engine.ts",
-            432,
-            437,
+            440,
+            445,
             "if (s.permission === \"ask\")"
           ]
         },
@@ -1736,24 +1881,24 @@
         {
           "source": [
             "server/main.ts",
-            257,
-            262,
-            "[\"model\", \"permission\", \"mode\""
+            260,
+            272,
+            "\"backend\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            707,
-            716,
+            715,
+            724,
             "s.profile === \"chat\""
           ]
         },
         {
           "source": [
             "server/builtins.ts",
-            421,
-            434,
+            422,
+            435,
             "\"batch_read\""
           ]
         },
@@ -1764,16 +1909,16 @@
         {
           "source": [
             "web/app.ts",
-            3336,
-            3352,
+            3370,
+            3386,
             "act === \"executePlan\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            429,
-            438,
+            437,
+            446,
             "const readOnly ="
           ]
         },
@@ -1811,8 +1956,8 @@
         {
           "source": [
             "server/engine.ts",
-            627,
-            639,
+            635,
+            647,
             "Replace one unique exact string"
           ]
         },
@@ -1883,16 +2028,16 @@
         {
           "source": [
             "server/engine.ts",
-            308,
-            320,
+            316,
+            328,
             "const timer = setTimeout(cancel, 300000)"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            337,
-            342,
+            347,
+            352,
             "case \"answer\":"
           ]
         },
@@ -1926,8 +2071,8 @@
               "ask 权限等待确认，取消时不得进入文件写入。",
               [
                 "server/engine.ts",
-                430,
-                439,
+                438,
+                447,
                 "const save = async"
               ]
             ],
@@ -1981,8 +2126,8 @@
         {
           "source": [
             "server/main.ts",
-            388,
-            393,
+            398,
+            403,
             "case \"save\":"
           ]
         },
@@ -2004,8 +2149,8 @@
         {
           "source": [
             "server/main.ts",
-            343,
-            354,
+            353,
+            364,
             "case \"undo\":"
           ]
         },
@@ -2027,16 +2172,16 @@
         {
           "source": [
             "web/app.ts",
-            2560,
-            2573,
+            2594,
+            2607,
             "async function reference"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            442,
-            449,
+            450,
+            457,
             "Show a workspace deliverable"
           ]
         },
@@ -2136,8 +2281,8 @@
         {
           "source": [
             "server/engine.ts",
-            904,
             912,
+            920,
             "const history = safeHistory"
           ]
         },
@@ -2147,24 +2292,24 @@
         {
           "source": [
             "server/main.ts",
-            278,
-            287,
+            288,
+            297,
             "case \"fork\":"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            289,
-            304,
+            299,
+            314,
             "case \"truncate\":"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            999,
-            1019,
+            1034,
+            1054,
             "async compact("
           ]
         },
@@ -2197,16 +2342,16 @@
         {
           "source": [
             "server/engine.ts",
-            927,
-            936,
+            969,
+            995,
             "const starts = new Map"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1026,
-            1040,
+            1038,
+            1052,
             "function trajectory"
           ]
         }
@@ -2259,8 +2404,8 @@
         {
           "source": [
             "server/engine.ts",
-            323,
-            341,
+            331,
+            349,
             "  childSession("
           ]
         },
@@ -2297,8 +2442,8 @@
         {
           "source": [
             "test/app.test.ts",
-            652,
-            665,
+            866,
+            879,
             "async fork returns"
           ]
         },
@@ -2364,8 +2509,8 @@
         {
           "source": [
             "server/engine.ts",
-            996,
-            998,
+            1031,
+            1033,
             "setImmediate(() => this.notifyOwner(id))"
           ]
         },
@@ -2373,8 +2518,8 @@
         {
           "source": [
             "server/main.ts",
-            151,
-            164,
+            153,
+            166,
             "case \"child\":"
           ]
         },
@@ -2385,8 +2530,8 @@
         {
           "source": [
             "server/engine.ts",
-            400,
-            424,
+            408,
+            432,
             "async workflow("
           ]
         },
@@ -2427,16 +2572,16 @@
         {
           "source": [
             "web/app.ts",
-            442,
-            469,
+            446,
+            473,
             "function teamActivity()"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            2776,
-            2805,
+            2810,
+            2839,
             "function renderBoard()"
           ]
         },
@@ -2577,8 +2722,8 @@
         {
           "source": [
             "test/app.test.ts",
-            344,
-            359,
+            547,
+            562,
             "const races = await Promise.allSettled"
           ]
         },
@@ -2683,16 +2828,16 @@
         {
           "source": [
             "server/engine.ts",
-            564,
-            579,
+            572,
+            587,
             "...teamTools.map("
           ]
         },
         {
           "source": [
             "server/main.ts",
-            191,
-            197,
+            193,
+            199,
             "case \"team_task_create\":"
           ]
         },
@@ -2715,8 +2860,8 @@
         {
           "source": [
             "web/app.ts",
-            2963,
-            2983,
+            2997,
+            3017,
             "await api(\"board\","
           ]
         },
@@ -2728,8 +2873,8 @@
         {
           "source": [
             "server/engine.ts",
-            965,
-            980,
+            1000,
+            1015,
             "for (let round = 1"
           ]
         }
@@ -2761,8 +2906,8 @@
         {
           "source": [
             "web/app.ts",
-            2185,
-            2202,
+            2219,
+            2236,
             "async function terminal("
           ]
         },
@@ -2831,8 +2976,8 @@
         {
           "source": [
             "server/main.ts",
-            400,
-            409,
+            410,
+            419,
             "case \"job\":"
           ]
         },
@@ -3026,8 +3171,8 @@
         {
           "source": [
             "server/engine.ts",
-            110,
-            127,
+            111,
+            128,
             "const notices = this.jobs.takeNotices"
           ]
         },
@@ -3091,8 +3236,8 @@
         {
           "source": [
             "web/app.ts",
-            2352,
-            2360,
+            2386,
+            2394,
             "expand.hidden = lines.length"
           ]
         },
@@ -3106,8 +3251,8 @@
         {
           "source": [
             "server/engine.ts",
-            107,
-            131,
+            108,
+            132,
             "  notifyOwner("
           ]
         },
@@ -3129,8 +3274,8 @@
         {
           "source": [
             "web/app.ts",
-            2300,
-            2316,
+            2334,
+            2350,
             "async function renderJobs"
           ]
         },
@@ -3149,8 +3294,8 @@
         {
           "source": [
             "web/app.ts",
-            2305,
-            2309,
+            2339,
+            2343,
             "if (owner !== jobsOwner())"
           ]
         },
@@ -3193,8 +3338,8 @@
         {
           "source": [
             "server/main.ts",
-            684,
-            688,
+            694,
+            698,
             "engine.tick()"
           ]
         },
@@ -3222,8 +3367,8 @@
         {
           "source": [
             "test/app.test.ts",
-            899,
-            996,
+            1113,
+            1210,
             "RRULE respects timezone"
           ]
         },
@@ -3257,16 +3402,16 @@
         {
           "source": [
             "server/engine.ts",
-            220,
-            239,
+            226,
+            247,
             "if (t.target === \"this_session\")"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1739,
-            1757,
+            1760,
+            1789,
             "function taskDialog("
           ]
         },
@@ -3274,8 +3419,8 @@
         {
           "source": [
             "server/engine.ts",
-            245,
-            265,
+            253,
+            273,
             "async runTask"
           ]
         },
@@ -3375,8 +3520,8 @@
         {
           "source": [
             "server/engine.ts",
-            299,
-            303,
+            307,
+            311,
             "  tick() {"
           ]
         },
@@ -3407,24 +3552,24 @@
         {
           "source": [
             "server/engine.ts",
-            816,
-            821,
+            824,
+            829,
             "if ((scheduled || jobWake)"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            282,
-            295,
+            290,
+            303,
             "task.receipts ="
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            1052,
-            1070,
+            1266,
+            1284,
             "automatic due delivery"
           ]
         },
@@ -3435,8 +3580,8 @@
         {
           "source": [
             "server/engine.ts",
-            292,
-            298,
+            300,
+            306,
             "task.error = e.message"
           ]
         },
@@ -3456,9 +3601,21 @@
         {
           "source": [
             "server/engine.ts",
-            816,
-            821,
+            824,
+            829,
             "if ((scheduled || jobWake)"
+          ]
+        },
+        {
+          "h3": "自动化任务用哪个后端？"
+        },
+        "每次新建会话时，任务保存的执行后端和模型会一起传入新会话。选择已有会话时，任务沿用该会话的设置。选择首次新建、之后复用时，修改任务的后端会清除旧的复用目标，下一次运行再创建会话。已生成的历史不会被删除。",
+        {
+          "source": [
+            "server/engine.ts",
+            236,
+            248,
+            "t.backend = backend(target.backend)"
           ]
         },
         {
@@ -3619,8 +3776,8 @@
         {
           "source": [
             "web/app.ts",
-            1846,
-            1854,
+            1880,
+            1888,
             "function runtimeCommands()"
           ]
         },
@@ -3754,8 +3911,8 @@
         {
           "source": [
             "server/engine.ts",
-            694,
-            706,
+            702,
+            714,
             "for (const plugin of builtins)"
           ]
         },
@@ -3763,8 +3920,8 @@
         {
           "source": [
             "server/engine.ts",
-            766,
-            785,
+            774,
+            793,
             "\"plugin_manager\","
           ]
         },
@@ -3907,8 +4064,8 @@
         {
           "source": [
             "server/engine.ts",
-            521,
-            530,
+            529,
+            538,
             "Read a workspace skill"
           ]
         },
@@ -3952,8 +4109,8 @@
         {
           "source": [
             "server/builtins.ts",
-            476,
-            494,
+            477,
+            495,
             "const name = \"mcp__"
           ]
         },
@@ -4009,8 +4166,8 @@
         {
           "source": [
             "server/builtins.ts",
-            491,
-            500,
+            492,
+            501,
             "const result = await conn.call"
           ]
         },
@@ -4021,8 +4178,8 @@
         {
           "source": [
             "server/builtins.ts",
-            322,
-            341,
+            323,
+            342,
             "const endpoint = settings.searchUrl"
           ]
         },
@@ -4198,7 +4355,7 @@
           ]
         },
         {
-          "verified": "Windows 上的 37 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
+          "verified": "Windows 上配置 OpenCode CLI 后，44 项自动化测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
         },
         {
           "h3": "模型调用了 read，为什么回答为空？"
@@ -4207,16 +4364,16 @@
         {
           "source": [
             "server/engine.ts",
-            451,
-            470,
+            459,
+            478,
             "Read a UTF-8 workspace"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            165,
-            176,
+            368,
+            379,
             "a model supplying explicit zero"
           ]
         },
@@ -4244,16 +4401,16 @@
         {
           "source": [
             "test/app.test.ts",
-            797,
-            808,
+            1011,
+            1022,
             "restart keeps session history"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            814,
-            824,
+            1028,
+            1038,
             "MCP stdio discovery"
           ]
         },
@@ -4297,8 +4454,8 @@
         {
           "source": [
             "test/app.test.ts",
-            242,
-            268,
+            445,
+            471,
             "test(\"legacy single dependencies"
           ]
         },
@@ -4343,8 +4500,8 @@
         {
           "source": [
             "test/app.test.ts",
-            907,
-            920,
+            1121,
+            1134,
             "test(\"Pi exposes"
           ]
         },
@@ -4493,9 +4650,27 @@
         {
           "source": [
             "server/engine.ts",
-            97,
-            105,
+            98,
+            106,
             "if (s.status === \"running\")"
+          ]
+        },
+        {
+          "h3": "容器里怎样选择 OpenCode？"
+        },
+        "默认镜像不打包 CLI。需要一份与容器架构相符、能被 node 用户执行的 Linux 程序。将宿主机上的绝对路径写入 .env 的 OPENCODE_LINUX_BIN，使用下面的覆盖模板。模板会把它只读挂载到容器内。Windows 的 exe 和宿主机的 Codex 登录都不能直接沿用。本次只验证了 YAML 与挂载目标，没有运行容器。",
+        {
+          "code": [
+            "启用可选后端",
+            "docker compose -f compose.yaml -f compose.opencode.yaml up --build -d"
+          ]
+        },
+        {
+          "source": [
+            "compose.opencode.yaml",
+            4,
+            11,
+            "PI_OPENCODE_BIN:"
           ]
         },
         {
@@ -4778,16 +4953,16 @@
         {
           "source": [
             "server/main.ts",
-            121,
-            133,
+            123,
+            135,
             "async function api("
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            814,
-            829,
+            822,
+            837,
             "async run(id:"
           ]
         },
@@ -4832,8 +5007,8 @@
               "页面从工具消息读取名字、错误标记和正文。",
               [
                 "web/app.ts",
-                922,
-                931,
+                934,
+                943,
                 "if (m.role === \"toolResult\")"
               ]
             ]
