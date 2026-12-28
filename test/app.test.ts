@@ -36,7 +36,10 @@ async function setup(t: import("node:test").TestContext) {
       last.role === "tool" &&
       payload.messages.at(-2).tool_calls?.[0].function.name === "subagent_fork";
     if (text === "slow-reader") await delay(600);
+    const extension =
+      last.role === "user" && (text === "testCount" || text === "manageShell");
     const call =
+      extension ||
       delegate ||
       resume ||
       waitForChild ||
@@ -63,52 +66,65 @@ async function setup(t: import("node:test").TestContext) {
                     ? "resume"
                     : "abc",
               type: "function",
-              function: delegate
-                ? {
-                    name:
-                      text === "delegate-wait" ? "subagent_fork" : "subagent",
-                    arguments: JSON.stringify({
-                      name: "reader",
-                      description: "读者",
-                      prompt: "slow-reader",
-                    }),
-                  }
-                : waitForChild
-                  ? { name: "wait_agent", arguments: "{}" }
-                  : resume
-                    ? {
-                        name: "send_message",
-                        arguments: JSON.stringify({
-                          agent: "reader",
-                          message: "another turn",
-                        }),
-                      }
-                    : {
-                        name: notification
-                          ? "job_output"
-                          : background
-                            ? process.platform === "win32"
-                              ? "pwsh"
-                              : "bash"
-                            : readZero
-                              ? "read"
-                              : "write",
-                        arguments: JSON.stringify(
-                          background
-                            ? {
-                                command: "echo NOTICE_VALUE",
-                                run_in_background: true,
-                              }
-                            : notification
-                              ? { job_id: text.split("\n")[1].split(" ")[0] }
+              function: extension
+                ? text === "testCount"
+                  ? {
+                      name: "pi__textstats__count",
+                      arguments: JSON.stringify({ text: "Pi 测试" }),
+                    }
+                  : {
+                      name: "plugin_manager",
+                      arguments: JSON.stringify({
+                        action: "disable",
+                        id: "shell",
+                      }),
+                    }
+                : delegate
+                  ? {
+                      name:
+                        text === "delegate-wait" ? "subagent_fork" : "subagent",
+                      arguments: JSON.stringify({
+                        name: "reader",
+                        description: "读者",
+                        prompt: "slow-reader",
+                      }),
+                    }
+                  : waitForChild
+                    ? { name: "wait_agent", arguments: "{}" }
+                    : resume
+                      ? {
+                          name: "send_message",
+                          arguments: JSON.stringify({
+                            agent: "reader",
+                            message: "another turn",
+                          }),
+                        }
+                      : {
+                          name: notification
+                            ? "job_output"
+                            : background
+                              ? process.platform === "win32"
+                                ? "pwsh"
+                                : "bash"
                               : readZero
-                                ? { path: "note.txt", offset: 0, limit: 0 }
-                                : {
-                                    path: "sample.txt",
-                                    content: "hello",
-                                  },
-                        ),
-                      },
+                                ? "read"
+                                : "write",
+                          arguments: JSON.stringify(
+                            background
+                              ? {
+                                  command: "echo NOTICE_VALUE",
+                                  run_in_background: true,
+                                }
+                              : notification
+                                ? { job_id: text.split("\n")[1].split(" ")[0] }
+                                : readZero
+                                  ? { path: "note.txt", offset: 0, limit: 0 }
+                                  : {
+                                      path: "sample.txt",
+                                      content: "hello",
+                                    },
+                          ),
+                        },
             },
           ],
         }
@@ -887,6 +903,91 @@ test("preset changes expose distinct capabilities and never bypass planning", as
       ),
   );
   await assert.rejects(api("update", { id, profile: "invalid" }));
+});
+test("Pi exposes configured extensions only in eligible sessions and revokes stale approvals", async (t) => {
+  const { api, id, calls, wait } = await setup(t);
+  const state: import("../shared/types.ts").State = await api("state");
+  const p = state.extensions.find((x) => x.id === "textstats");
+  const change = { id: p.id, revision: p.revision };
+  const hasTool = (name: string) =>
+    calls.at(-1).tools.some((t) => t.function.name === name);
+  const name = "pi__textstats__count";
+  const prompt = async (text: string) => {
+    await api("prompt", { id, text });
+    return wait(id);
+  };
+  await prompt("before enabling");
+  assert.equal(hasTool(name), false);
+  await assert.rejects(
+    api("extension", { ...change, action: "enable", profiles: ["chat"] }),
+  );
+  await api("extension", {
+    ...change,
+    action: "enable",
+    profiles: ["standard"],
+    config: { label: "示例", includeSpaces: true },
+  });
+  for (const option of [
+    { profile: "batch" },
+    { profile: "minimal" },
+    { profile: "chat" },
+    { profile: "standard", mode: "plan" },
+    { mode: "normal", permission: "read" },
+  ]) {
+    await api("update", { id, ...option });
+    await prompt("hidden");
+    assert.equal(hasTool(name), false);
+    assert.ok(!JSON.stringify(calls.at(-1).messages[0]).includes(name));
+  }
+  await api("update", { id, permission: "full" });
+  for (const scenario of ["deny", "allow", "revoke", "manage"]) {
+    await api("prompt", {
+      id,
+      text: scenario === "manage" ? "manageShell" : "testCount",
+    });
+    let request;
+    for (let n = 0; n < 100 && !request; n++) {
+      request = (await api("state")).approvals[0];
+      if (!request) await delay(40);
+    }
+    assert.equal(
+      request?.kind,
+      scenario === "manage" ? "停用插件" : "插件工具 · " + name,
+    );
+    if (scenario === "revoke")
+      await api("extension", { ...change, action: "disable" });
+    await api("answer", { id: request.id, ok: scenario !== "deny" });
+    const h: import("../shared/types.ts").History = await wait(id);
+    assert.equal(h.session.status, "done");
+    const result = h.messages.findLast((m) => m.role === "toolResult");
+    assert.ok(result?.role === "toolResult");
+    assert.equal(!!result.isError, ["deny", "revoke"].includes(scenario));
+    if (scenario === "allow") {
+      assert.ok(hasTool(name));
+      assert.ok(JSON.stringify(calls.at(-1).messages[0]).includes(name));
+      assert.deepEqual(JSON.parse(calls.at(-1).messages.at(-1).content), {
+        label: "示例",
+        characters: 5,
+        han: 2,
+        lines: 1,
+      });
+    }
+  }
+  await prompt("after disabling");
+  for (const x of [name, "pwsh", "bash", "job_list", "job_output", "job_kill"])
+    assert.equal(hasTool(x), false);
+  assert.equal(hasTool("schedule_list"), true);
+  await api("extension", {
+    id: "shell",
+    action: "enable",
+    revision: "builtin",
+    profiles: ["batch"],
+  });
+  await prompt("standard");
+  assert.equal(hasTool("job_list"), false);
+  await api("update", { id, profile: "batch" });
+  await prompt("batch");
+  assert.equal(hasTool("job_list"), true);
 });
 test("RRULE respects timezone, finite counts, last business day and invalid frequencies", () => {
   const monthly =

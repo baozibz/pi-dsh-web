@@ -1,0 +1,8 @@
+{
+  "id": "textstats",
+  "name": "文本统计",
+  "version": "1.0.0",
+  "description": "统计字符、非空行和汉字。启用后，侧栏会出现快捷入口，也可以输入 /textstats.count。",
+  "profiles": ["standard", "batch", "extensions"],
+  "config": { "label": "文本统计", "includeSpaces": false }
+}

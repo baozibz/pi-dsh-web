@@ -1,3 +1,6 @@
+import { Extensions } from "./extensions.ts";
+import { builtins } from "./builtins.ts";
+import { tool } from "./tool.ts";
 import { catalog, validProfile } from "../shared/catalog.ts";
 import type { Agent, AgentTool } from "@earendil-works/pi-agent-core";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
@@ -51,41 +54,6 @@ import {
 
 const str = { type: "string" },
   flag = { type: "boolean" };
-function tool(
-  name: string,
-  description: string,
-  properties: Record<string, object>,
-  fn: (params: Record<string, any>, signal: AbortSignal) => unknown,
-  mandatory = Object.keys(properties),
-): AgentTool {
-  return {
-    name,
-    label: name,
-    description,
-    parameters: {
-      type: "object",
-      properties,
-      required: mandatory,
-      additionalProperties: false,
-    },
-    execute: async (_, args, signal) => {
-      signal?.throwIfAborted();
-      const data = await fn(args as Record<string, unknown>, signal);
-      return {
-        content: [
-          {
-            type: "text",
-            text: (typeof data === "string"
-              ? data
-              : JSON.stringify(data ?? "OK")
-            ).slice(0, 30000),
-          },
-        ],
-        details: {},
-      };
-    },
-  };
-}
 function safeHistory(list: Message[]) {
   const ids = new Set(
     list.filter((m) => m.role === "toolResult").map((m) => m.toolCallId),
@@ -105,6 +73,7 @@ export class Engine {
   jobs = new Jobs();
   children = new ChildAgents(this);
   mcp = new Mcp();
+  readonly extensions: Extensions;
   pending = new Map<
     string,
     Approval & { finish: (ok: boolean, answer?: string) => void }
@@ -113,6 +82,7 @@ export class Engine {
   readonly emit: (name: string, data: object) => void;
   constructor(store: Store, emit: Engine["emit"]) {
     this.db = store;
+    this.extensions = new Extensions(store, () => emit("refresh", {}));
     const settings = store.get("settings", "global", true);
     this.jobs.timeout = settings?.timeout ?? 600;
     this.jobs.outputLimit = settings?.outputLimit ?? 64000;
@@ -136,10 +106,12 @@ export class Engine {
   private wakes = new Map<string, number>();
   notifyOwner(sid: string) {
     if (this.active.has(sid)) return;
-    const jobs = this.jobs.takeNotices(sid);
+    const owner = this.db.get("sessions", sid, true);
+    const notices = this.jobs.takeNotices(sid);
+    const jobs =
+      owner && this.extensions.allowed("shell", owner) ? notices : [];
     const reports = this.children.take(sid);
     if (!jobs.length && !reports.length) return;
-    const owner = this.db.get("sessions", sid, true);
     if (
       !owner ||
       owner.archived ||
@@ -668,231 +640,10 @@ export class Engine {
           },
         ),
         tool(
-          process.platform === "win32" ? "pwsh" : "bash",
-          "Run a command. run_in_background returns job_id immediately. Long foreground commands can promote to background. Track each job_id and collect results with job_output.",
-          {
-            command: str,
-            run_in_background: flag,
-            background: flag,
-            timeoutMs: { type: "integer", minimum: 1, maximum: 3600000 },
-            description: str,
-          },
-          async (a, signal) => {
-            const background = a.run_in_background ?? a.background ?? false;
-            if (s.permission !== "full")
-              await this.ask(
-                s,
-                background ? "后台执行命令" : "执行命令",
-                a.command,
-                signal,
-              );
-            return this.jobs.execute(
-              root,
-              s.space,
-              s.id,
-              a.command,
-              {
-                background,
-                allowPromotion: s.profile !== "minimal",
-                description: a.description,
-                timeoutMs: a.timeoutMs,
-              },
-              signal,
-            );
-          },
-          ["command"],
-        ),
-        tool(
-          "job_list",
-          "List this session's background jobs without consuming output",
-          {},
-          () =>
-            this.jobs
-              .roster(s.space, s.id, true)
-              .map(({ command, ...info }) => info),
-        ),
-        tool(
-          "job_output",
-          "Read new output for job_id. Optional wait ends at timeout without stopping the job. Use more to drain additional chunks.",
-          {
-            job_id: str,
-            id: str,
-            wait: flag,
-            timeout_ms: { type: "integer", minimum: 1 },
-          },
-          (a, signal) =>
-            this.jobs.read(
-              required(a.job_id ?? a.id, 100),
-              s.space,
-              s.id,
-              a.wait,
-              a.timeout_ms,
-              signal,
-            ),
-          [],
-        ),
-        tool(
-          "job_kill",
-          "Request cancellation of a session background job using job_id",
-          { job_id: str, id: str, reason: str },
-          async (a, signal) => {
-            const id = required(a.job_id ?? a.id, 100);
-            const job = this.jobs
-              .roster(s.space, s.id, true)
-              .find((j) => j.id === id);
-            check(job, "找不到当前会话的后台任务");
-            if (job.code === null)
-              await this.ask(s, "终止任务", job.label + "\n" + id, signal);
-            signal?.throwIfAborted();
-            return this.jobs.stop(
-              id,
-              s.space,
-              s.id,
-              a.reason || "模型请求停止",
-              true,
-            );
-          },
-          [],
-        ),
-        tool(
           "update_goal",
           "Update or clear the current user goal",
           { goal: str },
           (a) => this.update(s.id, { goal: a.goal }).goal,
-        ),
-        tool("schedule_list", "List scheduled tasks", {}, () =>
-          db.all("tasks").filter((t) => t.space === s.space),
-        ),
-        tool(
-          "schedule_view",
-          "Inspect one scheduled task",
-          { id: str },
-          (a) => {
-            const t = db.get("tasks", a.id);
-            check(t.space === s.space, "任务不在当前工作区");
-            return t;
-          },
-        ),
-        tool(
-          "schedule_edit",
-          "Update, pause, resume or delete an automation after approval",
-          {
-            id: str,
-            action: { type: "string", enum: ["update", "delete"] },
-            title: str,
-            name: str,
-            prompt: str,
-            cron: str,
-            rrule: str,
-            target: {
-              type: "string",
-              enum: ["this_session", "new_once", "new"],
-            },
-            active: flag,
-          },
-          async (a, signal) => {
-            const old = db.get("tasks", a.id);
-            check(old.space === s.space && !old.running, "任务不可编辑");
-            await this.ask(
-              s,
-              "修改自动化任务",
-              old.name + "\n" + JSON.stringify(a),
-              signal,
-            );
-            signal?.throwIfAborted();
-            check(
-              JSON.stringify(db.get("tasks", old.id)) === JSON.stringify(old),
-              "任务已变更，请重新确认",
-            );
-            if (a.action === "delete") {
-              db.del("tasks", old.id);
-              this.emit("tasks", {});
-              return { deleted: old.id };
-            }
-            return this.saveTask({
-              ...old,
-              ...a,
-              name: a.title || a.name || old.name,
-              state:
-                a.active === false
-                  ? "paused"
-                  : a.active === true
-                    ? "on"
-                    : old.state,
-              ...(a.rrule || a.cron
-                ? {
-                    interval: 0,
-                    at: 0,
-                    rrule: a.rrule || "",
-                    cron: a.cron || "",
-                  }
-                : {}),
-              targetSession:
-                a.target === "this_session" ? s.id : old.targetSession,
-            });
-          },
-          ["id"],
-        ),
-        tool(
-          "schedule_create",
-          "Schedule a task with a two-line DTSTART and RRULE or a five-field cron. Choose this_session, new_once or new.",
-          {
-            title: str,
-            name: str,
-            prompt: str,
-            cron: str,
-            rrule: str,
-            target: {
-              type: "string",
-              enum: ["this_session", "new_once", "new"],
-            },
-          },
-          async (a, signal) => {
-            await this.ask(s, "创建自动化任务", JSON.stringify(a), signal);
-            signal?.throwIfAborted();
-            return this.saveTask({
-              ...a,
-              id: undefined,
-              name: a.title || a.name,
-              space: s.space,
-              model: s.model,
-              profile: s.profile,
-              targetSession: a.target === "this_session" ? s.id : undefined,
-            });
-          },
-          ["prompt"],
-        ),
-        tool(
-          "web_fetch",
-          "Fetch a web page after explicit approval",
-          { url: str },
-          async (a, signal) => {
-            const url = new URL(a.url);
-            check(
-              ["http:", "https:"].includes(url.protocol) &&
-                !url.username &&
-                !url.password,
-              "地址不可用",
-            );
-            await this.ask(s, "访问网址", url.href, signal);
-            const res = await fetch(url, {
-              signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-              redirect: "error",
-            });
-            check(res.ok, "HTTP " + res.status);
-            let data = "";
-            for await (const part of res.body.pipeThrough(
-              new TextDecoderStream(),
-            )) {
-              data += part;
-              if (data.length > 1000000) break;
-            }
-            return data
-              .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
-              .replace(/<[^>]*>/g, " ")
-              .replace(/\s+/g, " ")
-              .slice(0, 25000);
-          },
         ),
         ...["subagent", "subagent_fork"].map((name) =>
           tool(
@@ -939,45 +690,20 @@ export class Engine {
           db.all("models").map((m) => m.id),
         ),
       );
-      const settings =
-        db.get("settings", "global", true) || ({} as Partial<Settings>);
-      if (settings.fetchEnabled === false)
-        items.splice(
-          items.findIndex((t) => t.name === "web_fetch"),
-          1,
-        );
-      const endpoint = settings.searchUrl || process.env.PI_SEARCH_URL;
-      let searches = 0;
-      if (endpoint && settings.searchEnabled !== false)
+      const external = this.extensions.tools(this, s, root);
+      for (const plugin of builtins) {
+        if (!this.extensions.allowed(plugin.id, s)) continue;
+        const registered = await plugin.create(this, s, root);
         items.push(
-          tool(
-            "web_search",
-            "Search with the configured SearXNG server",
-            { query: str },
-            async (a, signal) => {
-              check(
-                ++searches <= (settings.searchLimit || 5),
-                "单轮搜索次数已用完",
-              );
-              const url = new URL(endpoint);
-              url.searchParams.set("q", a.query);
-              url.searchParams.set("format", "json");
-              await this.ask(s, "搜索网页", url.host + " · " + a.query, signal);
-              const res = await fetch(url, {
-                redirect: "error",
-                signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-              });
-              check(res.ok, "搜索服务不可用");
-              return (await res.json()).results
-                .slice(0, settings.searchCount || 10)
-                .map(({ title, url, content }: Record<string, string>) => ({
-                  title,
-                  url,
-                  content,
-                }));
+          ...registered.map((t): AgentTool => ({
+            ...t,
+            execute: (...args) => {
+              check(this.extensions.allowed(plugin.id, s), "该工具组已停用");
+              return t.execute(...args);
             },
-          ),
+          })),
         );
+      }
       if (s.profile === "chat")
         return items.filter(
           (t) => t.name === "web_search" || t.name === "web_fetch",
@@ -997,6 +723,19 @@ export class Engine {
             installed: db
               .all("plugins")
               .map(({ name, type, enabled }) => ({ name, type, enabled })),
+            extensions: this.extensions
+              .list()
+              .map(
+                ({ id, name, enabled, running, profiles, tools, source }) => ({
+                  id,
+                  name,
+                  enabled,
+                  running,
+                  profiles,
+                  tools,
+                  source,
+                }),
+              ),
             available: catalog.map((p) => p.name),
           }),
         ),
@@ -1023,129 +762,42 @@ export class Engine {
             return item.name;
           },
         ),
+        tool(
+          "plugin_manager",
+          "Enable or disable an installed tool group or trusted local extension after explicit approval. Affects all sessions in its configured profiles from next turn. List first with plugin_list.",
+          { id: str, action: { type: "string", enum: ["enable", "disable"] } },
+          async (a, signal) => {
+            const p = this.extensions.list().find((x) => x.id === a.id);
+            check(
+              p && ["enable", "disable"].includes(a.action),
+              "插件或操作无效",
+            );
+            const enabling = a.action === "enable";
+            check(p.enabled !== enabling, "该插件已经处于请求状态");
+            await this.ask(
+              s,
+              enabling ? "启用插件" : "停用插件",
+              [
+                p.name + " · " + p.id + " · " + p.version,
+                "影响所有会话的模式 " + p.profiles.join(", "),
+                enabling && p.source !== "builtin"
+                  ? "会以服务账号执行可信 Node.js 代码，具有主机权限。版本 " +
+                    p.revision
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("\n"),
+              signal,
+            );
+            await this.extensions.change(
+              { action: a.action, id: p.id, revision: p.revision },
+              signal,
+            );
+            return "Applied for subsequent turns";
+          },
+        ),
       );
-      if (s.profile === "extensions") {
-        items.push(
-          tool(
-            "create_extension",
-            "Propose a text-only skill, prompt or preset, saved disabled after approval",
-            {
-              name: str,
-              type: { type: "string", enum: ["skill", "prompt", "preset"] },
-              content: str,
-            },
-            async (a, signal) => {
-              const name = required(a.name, 50),
-                content = required(a.content, 12000);
-              check(
-                ["prompt", "skill", "preset"].includes(a.type),
-                "不支持的扩展类型",
-              );
-              await this.ask(
-                s,
-                "新建扩展",
-                name + " · " + a.type + "\n" + content,
-                signal,
-              );
-              signal?.throwIfAborted();
-              check(
-                !db.all("plugins").some((p) => p.name === name),
-                "名称已存在",
-              );
-              db.put("plugins", {
-                id: uuid(),
-                type: a.type,
-                name,
-                content,
-                enabled: false,
-              });
-              this.emit("refresh", {});
-              return "Saved disabled";
-            },
-          ),
-        );
-      }
-      if (s.profile === "batch") {
-        items.push(
-          tool(
-            "batch_read",
-            "Run up to 10 read-only inspections sequentially. Results retain input order.",
-            {
-              operations: {
-                type: "array",
-                minItems: 1,
-                maxItems: 10,
-                items: {
-                  type: "object",
-                  properties: {
-                    op: { type: "string", enum: ["read", "glob", "grep"] },
-                    value: str,
-                  },
-                  required: ["op", "value"],
-                },
-              },
-            },
-            (a, signal) => {
-              check(
-                Array.isArray(a.operations) &&
-                  a.operations.length >= 1 &&
-                  a.operations.length <= 10,
-                "仅允许 1–10 个操作",
-              );
-              return a.operations.map((op: { op: string; value: string }) => {
-                signal?.throwIfAborted();
-                const value = required(op.value, 512);
-                try {
-                  if (op.op === "read") return read(root, value).slice(0, 2600);
-                  if (op.op === "glob") return find(root, value).slice(0, 24);
-                  if (op.op === "grep")
-                    return find(root, "**/*", value).slice(0, 8);
-                  throw Error("未知操作");
-                } catch (e) {
-                  return { error: e.message };
-                }
-              });
-            },
-          ),
-        );
-      }
-      for (const p of db
-        .all("plugins")
-        .filter((p) => p.enabled && p.type === "mcp")) {
-        try {
-          const conn = await this.mcp.connect(p, root);
-          for (const t of await conn.ready) {
-            const name = "mcp__" + p.name + "__" + t.name;
-            items.push({
-              name,
-              label: name,
-              description: t.description || t.name,
-              parameters: t.inputSchema,
-              execute: async (_, args, signal) => {
-                await this.ask(
-                  s,
-                  "MCP · " + name,
-                  JSON.stringify(args, null, 2),
-                  signal,
-                );
-                const result = await conn.call(
-                  "tools/call",
-                  { name: t.name, arguments: args },
-                  signal,
-                );
-                const text = textOf(result);
-                check(!result.isError, text || "工具失败");
-                return {
-                  content: [{ type: "text", text: text.slice(0, 30000) }],
-                  details: {},
-                };
-              },
-            });
-          }
-        } catch (e) {
-          this.emit("warning", { message: p.name + " " + e.message });
-        }
-      }
+      items.push(...external);
     }
     if (s.profile === "chat") return [];
     if (s.profile === "minimal")
@@ -1244,6 +896,7 @@ export class Engine {
           : "",
         s.todos.length ? "Checklist: " + JSON.stringify(s.todos) : "",
         ...plugins,
+        ...this.extensions.prompts(s),
         rules,
       ]
         .filter(Boolean)

@@ -109,6 +109,8 @@ function snapshot(): State {
         secured: !!key || m.source === "codex",
       })),
     plugins: db.all("plugins"),
+    extensions: engine.extensions.list(),
+    extensionWarnings: engine.extensions.warnings,
     tasks: db.all("tasks"),
     settings: db.get("settings", "global", true) || {},
     platform: process.platform,
@@ -428,6 +430,14 @@ async function api(op: string, a: Record<string, any>) {
       emit("tasks", {});
       return;
     }
+    case "extension":
+      return engine.extensions.change({
+        id,
+        action: a.action,
+        revision: a.revision,
+        profiles: a.profiles,
+        config: a.config,
+      });
     case "plugin": {
       const name = required(a.name, 50);
       const p: Plugin = {
@@ -661,7 +671,14 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: e.message }));
   }
 });
+await engine.extensions.start();
 process.once("exit", () => engine.jobs.shutdown());
+for (const signal of ["SIGTERM", "SIGINT"] as const)
+  process.once(signal, async () => {
+    server.close();
+    await engine.extensions.shutdown();
+    process.exit(0);
+  });
 const terminals = new Terminals();
 terminals.listen(server, verify, devices);
 setInterval(() => engine.tick(), 2000).unref();

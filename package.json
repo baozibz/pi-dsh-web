@@ -8,7 +8,8 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "docs:screens": "npm run build && node test/guide-screens.ts",
+    "plugin:new": "node --env-file-if-exists=.env server/new-extension.ts",
+    "docs:screens": "npm run build && node test/guide-screens.ts && node test/extensions-browser.ts --capture",
     "docs:build": "node scripts/guide-build.ts",
     "docs:markdown": "node scripts/guide-markdown.ts",
     "docs:check": "node scripts/guide-markdown.ts --check",
@@ -28,6 +29,8 @@
     "verify-codex-job": "node --use-env-proxy --env-file-if-exists=.env test/real-job.ts",
     "verify-codex-team": "node --use-env-proxy --env-file-if-exists=.env test/real-team.ts",
     "verify-team": "npm run build && node test/team-browser.ts",
+    "verify-extensions": "npm run build && node test/extensions-browser.ts",
+    "verify-codex-extension": "node --use-env-proxy --env-file-if-exists=.env test/real-extension.ts",
     "verify-jobs": "npm run build && node test/jobs-browser.ts"
   },
   "dependencies": {

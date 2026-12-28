@@ -1,4 +1,9 @@
 import {
+  appliesTo,
+  hasExtensionAccess,
+  type ExtensionInfo,
+} from "../shared/extensions.ts";
+import {
   shortcuts,
   chord,
   binding,
@@ -321,6 +326,9 @@ function download(file: string, value: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const narrow = matchMedia("(max-width:760px)");
+narrow.addEventListener("change", () => {
+  $("#app").classList.toggle("fold", narrow.matches);
+});
 let state: State,
   source: EventSource,
   sid = "",
@@ -576,16 +584,21 @@ function renderSidebar() {
   renderShortcutHints();
   html(
     "#shortcuts",
-    shortcutPlugins()
-      .map((p) =>
-        btn(
-          "shortcut",
-          p.name,
-          p.type === "skill" ? "sparkles" : "blocks",
-          p.id,
-        ),
+    runtimeCommands()
+      .map((c) =>
+        btn("extensionCommand", c.title, "blocks", c.path, "", c.path),
       )
-      .join(""),
+      .join("") +
+      shortcutPlugins()
+        .map((p) =>
+          btn(
+            "shortcut",
+            p.name,
+            p.type === "skill" ? "sparkles" : "blocks",
+            p.id,
+          ),
+        )
+        .join(""),
   );
   if (tab === "activity") activityPanel();
   const match = (s: Session) =>
@@ -1240,7 +1253,9 @@ async function update(attrs: Partial<Session>, id = sid) {
     await refresh();
   } else {
     Object.assign(draft, attrs);
+    renderSidebar();
     selectors();
+    draw();
   }
 }
 function events() {
@@ -1468,63 +1483,76 @@ function renderPage() {
         "插件",
         row(
           btn("refresh", "刷新", "refresh-cw", "", "outline"),
-          btn("addPlugin", "添加插件", "plus", "", "primary"),
+          pluginFilter === "runtime"
+            ? btn("extensionHelp", "接入插件", "book-open", "", "primary")
+            : btn("addPlugin", "添加插件", "plus", "", "primary"),
         ),
       ) +
         tabs(
-          { all: "已安装", discover: "发现", ...types },
+          { all: "已安装", runtime: "运行时插件", discover: "发现", ...types },
           pluginFilter,
           "pluginFilter",
         ) +
-        (pluginFilter === "discover"
-          ? catalog
-              .map((p, i) =>
-                entry(
-                  "package",
-                  p.name,
-                  p.content,
-                  state.plugins.some((x) => x.name === p.name)
-                    ? "已安装"
-                    : btn("install", "安装", "download", i, "outline"),
-                ),
-              )
-              .join("")
-          : list
-              .map((p) =>
-                entry(
-                  p.type === "mcp" ? "plug" : "blocks",
-                  p.name,
-                  types[p.type] + " · " + (p.enabled ? "已启用" : "已停用"),
-                  (p.type === "mcp"
-                    ? btn("probePlugin", "探测", "activity", p.id)
-                    : "") +
-                    btn(
-                      "togglePlugin",
-                      p.enabled ? "停用" : "启用",
-                      "",
-                      p.id,
-                      "outline",
-                    ) +
-                    btn(
-                      "pinPlugin",
-                      "",
-                      localStorage["pin:" + p.id] === "yes" ? "pin-off" : "pin",
-                      p.id,
-                      "",
-                      localStorage["pin:" + p.id] === "yes"
-                        ? "取消固定"
-                        : "固定到侧栏",
-                    ) +
-                    btn("addPlugin", "", "settings-2", p.id, "", "配置") +
-                    btn("deletePlugin", "", "trash-2", p.id, "danger", "卸载"),
-                ),
-              )
-              .join("") ||
-            empty(
-              "暂无插件",
-              "blocks",
-              btn("pluginFilter", "浏览更多插件", "", "discover", "outline"),
-            )),
+        (pluginFilter === "runtime"
+          ? runtimePage()
+          : pluginFilter === "discover"
+            ? catalog
+                .map((p, i) =>
+                  entry(
+                    "package",
+                    p.name,
+                    p.content,
+                    state.plugins.some((x) => x.name === p.name)
+                      ? "已安装"
+                      : btn("install", "安装", "download", i, "outline"),
+                  ),
+                )
+                .join("")
+            : list
+                .map((p) =>
+                  entry(
+                    p.type === "mcp" ? "plug" : "blocks",
+                    p.name,
+                    types[p.type] + " · " + (p.enabled ? "已启用" : "已停用"),
+                    (p.type === "mcp"
+                      ? btn("probePlugin", "探测", "activity", p.id)
+                      : "") +
+                      btn(
+                        "togglePlugin",
+                        p.enabled ? "停用" : "启用",
+                        "",
+                        p.id,
+                        "outline",
+                      ) +
+                      btn(
+                        "pinPlugin",
+                        "",
+                        localStorage["pin:" + p.id] === "yes"
+                          ? "pin-off"
+                          : "pin",
+                        p.id,
+                        "",
+                        localStorage["pin:" + p.id] === "yes"
+                          ? "取消固定"
+                          : "固定到侧栏",
+                      ) +
+                      btn("addPlugin", "", "settings-2", p.id, "", "配置") +
+                      btn(
+                        "deletePlugin",
+                        "",
+                        "trash-2",
+                        p.id,
+                        "danger",
+                        "卸载",
+                      ),
+                  ),
+                )
+                .join("") ||
+              empty(
+                "暂无插件",
+                "blocks",
+                btn("pluginFilter", "浏览更多插件", "", "discover", "outline"),
+              )),
     );
   } else if (view === "prefs") {
     let body = "";
@@ -1814,6 +1842,158 @@ function taskDialog(id: string) {
   };
   workspace.onchange = target.onchange = syncDest;
   syncDest();
+}
+function runtimeCommands() {
+  const session = current();
+  if (!hasExtensionAccess(session)) return [];
+  return state.extensions
+    .filter((p) => p.running && appliesTo(p, session.profile))
+    .flatMap((p) =>
+      p.commands.map((c) => ({ ...c, path: "/" + p.id + "." + c.name })),
+    );
+}
+function runtimePage() {
+  const cards = (builtin: boolean) =>
+    state.extensions
+      .filter((p) => (p.source === "builtin") === builtin)
+      .map((p) => {
+        const status = p.running ? "运行中" : p.enabled ? "未运行" : "已停用";
+        const tags = profiles
+          .filter((x) => p.profiles.includes(x.id))
+          .map((x) => x.name);
+        const source =
+          p.source === "bundled"
+            ? "随附示例"
+            : p.source === "local"
+              ? "本地插件"
+              : "内置";
+        const details = [
+          source + " · " + p.id + (builtin ? "" : " · v" + p.version),
+          ...tags,
+        ]
+          .map((x) => "<span>" + esc(x) + "</span>")
+          .join("");
+        const registrations = [
+          ...p.tools,
+          ...p.commands.map((c) => "/" + p.id + "." + c.name),
+        ];
+        const actions = [
+          !p.error || p.available.length
+            ? btn("configureExtension", "配置", "settings-2", p.id)
+            : "",
+          !builtin && p.enabled && p.available.length
+            ? btn("reloadExtension", "重载", "refresh-cw", p.id)
+            : "",
+          p.enabled
+            ? btn("disableExtension", "停用", "", p.id, "outline")
+            : p.available.length
+              ? btn("enableExtension", "启用", "", p.id, "primary")
+              : "",
+        ];
+        return (
+          '<article class="extension" data-plugin="' +
+          esc(p.id) +
+          '"><div class="row wrap"><strong>' +
+          esc(p.name) +
+          '</strong><span class="run-state ' +
+          (p.running ? "active" : "") +
+          '">' +
+          status +
+          "</span>" +
+          grow +
+          row(...actions) +
+          "</div><p>" +
+          esc(p.description) +
+          '</p><div class="ext-tags">' +
+          details +
+          "</div>" +
+          (registrations.length
+            ? '<div class="ext-tools">' +
+              registrations.map((x) => "<code>" + esc(x) + "</code>").join("") +
+              "</div>"
+            : "") +
+          (p.changed
+            ? '<p class="danger">磁盘版本有变化。' +
+              (p.running ? "旧版仍在运行。" : "") +
+              "检查代码后再加载。</p>"
+            : "") +
+          (p.error ? '<p class="danger">' + esc(p.error) + "</p>" : "") +
+          "</article>"
+        );
+      })
+      .join("");
+  return (
+    '<section class="extensions">' +
+    row(
+      "<h3>本地扩展</h3>",
+      grow,
+      btn("scanExtensions", "重新扫描", "refresh-cw", "", "outline"),
+    ) +
+    "<p>把可信插件放进数据目录的 <code>extensions/&lt;插件 ID&gt;/</code>，包含 plugin.json 和 index.ts。扫描后手动启用，修改代码后扫描并重载。</p>" +
+    state.extensionWarnings
+      .map((w) => '<p class="danger">' + esc(w) + "</p>")
+      .join("") +
+    cards(false) +
+    "<h3>内置工具组</h3><p>开关影响所选模式下所有会话的模型工具，从下一轮开始生效。网页管理功能和已有后台任务会保留。</p>" +
+    cards(true) +
+    "</section>"
+  );
+}
+function extensionDialog(p: ExtensionInfo) {
+  const modes = profiles.filter((x) => p.available.includes(x.id));
+  const config = Object.entries(p.config);
+  dialog(
+    "配置 · " + p.name,
+    "<small>选择生效的会话模式，至少保留一项。</small>" +
+      modes
+        .map((m) =>
+          field(m.name, "mode_" + m.id, p.profiles.includes(m.id), "check"),
+        )
+        .join("") +
+      (config.length
+        ? "<small>配置会明文保存在本机，并显示给已登录设备。请勿填写密钥。</small>"
+        : "") +
+      config
+        .map(([key, value]) =>
+          field(
+            key,
+            "opt_" + key,
+            value,
+            typeof value === "boolean"
+              ? "check"
+              : typeof value === "number"
+                ? "number"
+                : "text",
+            typeof value === "number" ? 'step="any" required' : "",
+          ),
+        )
+        .join("") +
+      (p.enabled && p.source !== "builtin"
+        ? "<small>保存会重载插件代码。</small>"
+        : ""),
+    async (data) => {
+      const selected = modes
+        .filter((m) => data["mode_" + m.id])
+        .map((m) => m.id);
+      if (!selected.length) throw Error("请至少选择一个模式");
+      const options = Object.fromEntries(
+        config.map(([key, value]) => [
+          key,
+          typeof value === "number"
+            ? Number(data["opt_" + key])
+            : data["opt_" + key],
+        ]),
+      );
+      await api("extension", {
+        id: p.id,
+        revision: p.revision,
+        action: "configure",
+        profiles: selected,
+        config: options,
+      });
+      await refresh();
+    },
+  );
 }
 function pluginDialog(id: string) {
   const p: Partial<Plugin> = byId("plugins", id) || {};
@@ -2432,6 +2612,12 @@ async function suggestions() {
       promptBox,
       [
         ...commands,
+        ...runtimeCommands().map((c) => [
+          "extensionCommand",
+          c.path + "  " + c.title,
+          "blocks",
+          c.path,
+        ]),
         ...skills.map((name) => ["localSkill", "/" + name, "book-open", name]),
         ...state.plugins
           .filter((p) => p.type === "skill" && p.enabled)
@@ -2477,6 +2663,10 @@ async function send(steer = false): Promise<unknown> {
     pop.hidden = true;
     resizeInput();
     return;
+  }
+  if (runtimeCommands().some((c) => c.path === raw)) {
+    pop.hidden = true;
+    return action("extensionCommand", raw, promptBox);
   }
   const command = commands.find((c) => c[1].split(" ")[0] === raw);
   if (command) {
@@ -2861,6 +3051,7 @@ async function action(
       "skill",
       "agents",
       "localSkill",
+      "extensionCommand",
     ].includes(act) &&
     /^\/[^\s]*$/.test(promptBox.value)
   ) {
@@ -3737,6 +3928,79 @@ async function action(
         act === "runTask" ? "run" : act === "toggleTask" ? "toggle" : "remove",
     });
     return refresh();
+  }
+  if (act === "extensionCommand") {
+    const c = runtimeCommands().find((c) => c.path === id);
+    if (!c) throw Error("插件指令已失效");
+    navigate("chat");
+    promptBox.value =
+      (promptBox.value ? promptBox.value + "\n" : "") + c.prompt;
+    resizeInput();
+    promptBox.focus();
+    return;
+  }
+  if (act === "extensionHelp") {
+    return dialog(
+      "接入 TypeScript 插件",
+      "<p>在运行工作台的机器上，进入项目目录，执行下面的命令。把 my-count 换成你的插件 ID。</p>" +
+        textBlock("npm run plugin:new -- my-count") +
+        "<p>打开命令输出的目录，编辑 plugin.json 和 index.ts。回到这里点击「重新扫描」，核对插件后启用。</p>" +
+        "<small>插件拥有服务账号的文件和网络权限。仅加载可信代码，配置中不要填写密钥。</small>" +
+        row(
+          btn("extensionGuide", "查看插件开发手册", "book-open", "", "outline"),
+        ),
+    );
+  }
+  if (act === "extensionGuide") {
+    window.open("/docs/#c-extensions", "_blank", "noopener,noreferrer");
+    return;
+  }
+  if (act === "scanExtensions") {
+    await api("extension", { action: "scan" });
+    await refresh();
+    return toast("已扫描插件目录");
+  }
+  if (
+    [
+      "enableExtension",
+      "disableExtension",
+      "reloadExtension",
+      "configureExtension",
+    ].includes(act)
+  ) {
+    const p = state.extensions.find((x) => x.id === id);
+    if (!p) throw Error("插件已移除");
+    if (act === "configureExtension") return extensionDialog(p);
+    const action =
+      act === "enableExtension"
+        ? "enable"
+        : act === "disableExtension"
+          ? "disable"
+          : "reload";
+    if (
+      p.source !== "builtin" &&
+      action !== "disable" &&
+      !confirm(
+        "确认运行 " +
+          p.name +
+          " (" +
+          p.id +
+          " · " +
+          p.version +
+          ")？\n此 Node.js 插件拥有服务账号的主机权限，可访问本机文件和网络。请仅加载已审查的代码。\n入口版本 " +
+          p.revision.slice(0, 12),
+      )
+    )
+      return;
+    await api("extension", { id, action, revision: p.revision });
+    await refresh();
+    return toast(
+      action === "disable"
+        ? "已停用"
+        : action === "reload"
+          ? "已重载"
+          : "已启用",
+    );
   }
   if (act === "pluginFilter") {
     pluginFilter = id;

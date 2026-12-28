@@ -159,6 +159,7 @@ export interface Records {
   sessions: Session;
   tasks: Task;
   plugins: Plugin;
+  extensions: import("./extensions.ts").ExtensionSetting;
   changes: Edit;
   settings: Settings;
 }
@@ -175,6 +176,8 @@ export interface State {
   sessions: Session[];
   tasks: Task[];
   plugins: Plugin[];
+  extensions: import("./extensions.ts").ExtensionInfo[];
+  extensionWarnings: string[];
   settings: Partial<Settings>;
   platform: string;
   approvals: Approval[];
