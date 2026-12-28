@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · 8a06bd3",
+  "version": "0.1.0 · 65143e6",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "8a06bd3221a2f307a451cd5427fb4520fa046867",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/8a06bd3221a2f307a451cd5427fb4520fa046867",
+  "revision": "65143e6326fb5bdc325cfc2d6f27982462afedcc",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/65143e6326fb5bdc325cfc2d6f27982462afedcc",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 8a06bd3，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
+  "scope": "本书对应 Pi DSH Web 的 65143e6，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
   "picks": [
     [
       "读出第一个编号",
@@ -227,8 +227,8 @@
         {
           "source": [
             "package.json",
-            13,
-            21,
+            14,
+            22,
             "\"build\":"
           ]
         },
@@ -329,8 +329,8 @@
         {
           "source": [
             "server/main.ts",
-            591,
-            602,
+            601,
+            612,
             "const server = createServer"
           ]
         },
@@ -469,8 +469,8 @@
         {
           "source": [
             "server/main.ts",
-            678,
-            680,
+            695,
+            697,
             "process.env.PI_TOKEN ? \"\""
           ]
         },
@@ -486,8 +486,8 @@
               "页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。",
               [
                 "web/app.ts",
-                4042,
-                4047,
+                4306,
+                4311,
                 "const launchToken ="
               ]
             ],
@@ -497,8 +497,8 @@
               "服务校验启动令牌，成功后返回该设备独立的 Cookie。",
               [
                 "server/main.ts",
-                636,
-                640,
+                646,
+                650,
                 "if (path === \"/api/login\")"
               ]
             ],
@@ -611,8 +611,8 @@
         {
           "source": [
             "web/app.ts",
-            3380,
-            3385,
+            3571,
+            3576,
             "if (act === \"setModel\")"
           ]
         },
@@ -737,8 +737,8 @@
         {
           "source": [
             "web/app.ts",
-            2467,
-            2480,
+            2653,
+            2666,
             "async function send("
           ]
         },
@@ -810,8 +810,8 @@
               "首条消息发出前取得新的会话 ID。",
               [
                 "web/app.ts",
-                2500,
-                2507,
+                2690,
+                2697,
                 "const session = await api(\"new\""
               ]
             ],
@@ -821,8 +821,8 @@
               "空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。",
               [
                 "server/main.ts",
-                327,
-                333,
+                329,
+                335,
                 "if (engine.active.has(id))"
               ]
             ],
@@ -832,8 +832,8 @@
               "把思考和正文增量区分为两个键。",
               [
                 "server/engine.ts",
-                1280,
-                1288,
+                933,
+                941,
                 "e.type === \"message_update\""
               ]
             ],
@@ -843,8 +843,8 @@
               "只处理当前会话的消息，结束后重新请求历史。",
               [
                 "web/app.ts",
-                1310,
-                1326,
+                1325,
+                1341,
                 "if (ev === \"message\")"
               ]
             ]
@@ -888,8 +888,8 @@
         {
           "source": [
             "web/app.ts",
-            1296,
-            1308,
+            1311,
+            1323,
             "if (data.sid !== sid) return"
           ]
         },
@@ -900,8 +900,8 @@
         {
           "source": [
             "server/engine.ts",
-            1168,
-            1183,
+            820,
+            835,
             "const running = this.active.get(id)"
           ]
         },
@@ -909,8 +909,8 @@
         {
           "source": [
             "server/engine.ts",
-            1177,
-            1184,
+            829,
+            836,
             "if (input.steer)"
           ]
         },
@@ -921,8 +921,8 @@
         {
           "source": [
             "web/app.ts",
-            1329,
-            1334,
+            1344,
+            1349,
             "source.onopen ="
           ]
         },
@@ -930,8 +930,8 @@
         {
           "source": [
             "server/main.ts",
-            125,
-            137,
+            127,
+            139,
             "case \"history\":"
           ]
         },
@@ -1039,16 +1039,16 @@
         {
           "source": [
             "server/main.ts",
-            125,
-            138,
+            127,
+            140,
             "case \"history\":"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            335,
-            341,
+            337,
+            343,
             "case \"answer\":"
           ]
         },
@@ -1059,8 +1059,8 @@
         {
           "source": [
             "server/main.ts",
-            609,
-            622,
+            619,
+            632,
             "path === \"/api/events\""
           ]
         },
@@ -1106,8 +1106,8 @@
         {
           "source": [
             "server/main.ts",
-            396,
-            407,
+            398,
+            409,
             "case \"jobs\":"
           ]
         }
@@ -1157,8 +1157,8 @@
         {
           "source": [
             "server/engine.ts",
-            89,
-            101,
+            57,
+            69,
             "function safeHistory"
           ]
         },
@@ -1170,8 +1170,8 @@
               "根据会话、模型和权限建立本轮工具表。",
               [
                 "server/engine.ts",
-                1258,
-                1264,
+                911,
+                917,
                 "const tools = await this.tools"
               ]
             ],
@@ -1192,8 +1192,8 @@
               "read 接受相对路径，按行号和行数截取文本。",
               [
                 "server/engine.ts",
-                479,
-                490,
+                451,
+                462,
                 "Read a UTF-8 workspace"
               ]
             ],
@@ -1203,8 +1203,8 @@
               "保存已结束消息，另发消息事件给客户端。",
               [
                 "server/engine.ts",
-                1304,
-                1308,
+                957,
+                961,
                 "this.db.append(id, record)"
               ]
             ]
@@ -1255,16 +1255,16 @@
         {
           "source": [
             "server/engine.ts",
-            488,
-            498,
+            460,
+            470,
             "const start = Math.max(0, offset"
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            80,
-            84,
+            "server/tool.ts",
+            28,
+            32,
             "JSON.stringify(data ??"
           ]
         },
@@ -1304,16 +1304,16 @@
         {
           "source": [
             "server/engine.ts",
-            1265,
-            1273,
+            918,
+            926,
             "finishTurn:"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            127,
-            134,
+            97,
+            104,
             "status: \"interrupted\""
           ]
         },
@@ -1399,7 +1399,7 @@
       "id": "profiles",
       "title": "切换模式究竟改变了什么？",
       "blocks": [
-        "预设决定可用工具集合，角色提供额外系统文本，计划模式和权限进一步限制工具。左下角设置中的默认预设用于后续新会话，当前会话在输入区选择。",
+        "预设决定可用工具集合，角色提供额外系统文本，计划模式和权限进一步限制工具。左下角设置中的默认预设用于后续新会话，当前会话在输入区选择。 下表列出内置工具组默认开启时的行为。可以在「插件 → 运行时插件」中缩小某个工具组的生效范围。",
         {
           "source": [
             "shared/catalog.ts",
@@ -1523,16 +1523,16 @@
         {
           "source": [
             "server/engine.ts",
-            460,
-            465,
+            432,
+            437,
             "if (s.permission === \"ask\")"
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            682,
-            690,
+            "server/builtins.ts",
+            70,
+            78,
             "if (s.permission !== \"full\")"
           ]
         },
@@ -1544,24 +1544,24 @@
         {
           "source": [
             "server/main.ts",
-            255,
-            260,
+            257,
+            262,
             "[\"model\", \"permission\", \"mode\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            981,
-            990,
+            707,
+            716,
             "s.profile === \"chat\""
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            1071,
-            1084,
+            "server/builtins.ts",
+            421,
+            434,
             "\"batch_read\""
           ]
         },
@@ -1572,16 +1572,16 @@
         {
           "source": [
             "web/app.ts",
-            3145,
-            3161,
+            3336,
+            3352,
             "act === \"executePlan\""
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            457,
-            466,
+            429,
+            438,
             "const readOnly ="
           ]
         },
@@ -1619,8 +1619,8 @@
         {
           "source": [
             "server/engine.ts",
-            655,
-            667,
+            627,
+            639,
             "Replace one unique exact string"
           ]
         },
@@ -1691,16 +1691,16 @@
         {
           "source": [
             "server/engine.ts",
-            336,
-            348,
+            308,
+            320,
             "const timer = setTimeout(cancel, 300000)"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            335,
-            340,
+            337,
+            342,
             "case \"answer\":"
           ]
         },
@@ -1734,8 +1734,8 @@
               "ask 权限等待确认，取消时不得进入文件写入。",
               [
                 "server/engine.ts",
-                458,
-                467,
+                430,
+                439,
                 "const save = async"
               ]
             ],
@@ -1789,8 +1789,8 @@
         {
           "source": [
             "server/main.ts",
-            386,
-            391,
+            388,
+            393,
             "case \"save\":"
           ]
         },
@@ -1812,8 +1812,8 @@
         {
           "source": [
             "server/main.ts",
-            341,
-            352,
+            343,
+            354,
             "case \"undo\":"
           ]
         },
@@ -1835,16 +1835,16 @@
         {
           "source": [
             "web/app.ts",
-            2380,
-            2393,
+            2560,
+            2573,
             "async function reference"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            470,
-            477,
+            442,
+            449,
             "Show a workspace deliverable"
           ]
         },
@@ -1944,8 +1944,8 @@
         {
           "source": [
             "server/engine.ts",
-            1251,
-            1259,
+            904,
+            912,
             "const history = safeHistory"
           ]
         },
@@ -1955,24 +1955,24 @@
         {
           "source": [
             "server/main.ts",
-            276,
-            285,
+            278,
+            287,
             "case \"fork\":"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            287,
-            302,
+            289,
+            304,
             "case \"truncate\":"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1346,
-            1366,
+            999,
+            1019,
             "async compact("
           ]
         },
@@ -2005,16 +2005,16 @@
         {
           "source": [
             "server/engine.ts",
-            1274,
-            1283,
+            927,
+            936,
             "const starts = new Map"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1013,
-            1027,
+            1026,
+            1040,
             "function trajectory"
           ]
         }
@@ -2067,8 +2067,8 @@
         {
           "source": [
             "server/engine.ts",
-            351,
-            369,
+            323,
+            341,
             "  childSession("
           ]
         },
@@ -2105,8 +2105,8 @@
         {
           "source": [
             "test/app.test.ts",
-            636,
-            649,
+            652,
+            665,
             "async fork returns"
           ]
         },
@@ -2172,8 +2172,8 @@
         {
           "source": [
             "server/engine.ts",
-            1343,
-            1345,
+            996,
+            998,
             "setImmediate(() => this.notifyOwner(id))"
           ]
         },
@@ -2181,8 +2181,8 @@
         {
           "source": [
             "server/main.ts",
-            149,
-            162,
+            151,
+            164,
             "case \"child\":"
           ]
         },
@@ -2193,8 +2193,8 @@
         {
           "source": [
             "server/engine.ts",
-            428,
-            452,
+            400,
+            424,
             "async workflow("
           ]
         },
@@ -2235,16 +2235,16 @@
         {
           "source": [
             "web/app.ts",
-            434,
-            461,
+            442,
+            469,
             "function teamActivity()"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            2586,
-            2615,
+            2776,
+            2805,
             "function renderBoard()"
           ]
         },
@@ -2385,8 +2385,8 @@
         {
           "source": [
             "test/app.test.ts",
-            328,
-            343,
+            344,
+            359,
             "const races = await Promise.allSettled"
           ]
         },
@@ -2491,16 +2491,16 @@
         {
           "source": [
             "server/engine.ts",
-            592,
-            607,
+            564,
+            579,
             "...teamTools.map("
           ]
         },
         {
           "source": [
             "server/main.ts",
-            189,
-            195,
+            191,
+            197,
             "case \"team_task_create\":"
           ]
         },
@@ -2523,8 +2523,8 @@
         {
           "source": [
             "web/app.ts",
-            2773,
-            2793,
+            2963,
+            2983,
             "await api(\"board\","
           ]
         },
@@ -2536,8 +2536,8 @@
         {
           "source": [
             "server/engine.ts",
-            1312,
-            1327,
+            965,
+            980,
             "for (let round = 1"
           ]
         }
@@ -2569,8 +2569,8 @@
         {
           "source": [
             "web/app.ts",
-            2005,
-            2022,
+            2185,
+            2202,
             "async function terminal("
           ]
         },
@@ -2639,8 +2639,8 @@
         {
           "source": [
             "server/main.ts",
-            398,
-            407,
+            400,
+            409,
             "case \"job\":"
           ]
         },
@@ -2881,8 +2881,8 @@
         {
           "source": [
             "web/app.ts",
-            2172,
-            2180,
+            2352,
+            2360,
             "expand.hidden = lines.length"
           ]
         },
@@ -2896,8 +2896,8 @@
         {
           "source": [
             "server/engine.ts",
-            137,
-            159,
+            107,
+            131,
             "  notifyOwner("
           ]
         },
@@ -2919,8 +2919,8 @@
         {
           "source": [
             "web/app.ts",
-            2120,
-            2136,
+            2300,
+            2316,
             "async function renderJobs"
           ]
         },
@@ -2939,8 +2939,8 @@
         {
           "source": [
             "web/app.ts",
-            2125,
-            2129,
+            2305,
+            2309,
             "if (owner !== jobsOwner())"
           ]
         },
@@ -2975,8 +2975,8 @@
         {
           "source": [
             "server/main.ts",
-            667,
-            671,
+            684,
+            688,
             "engine.tick()"
           ]
         },
@@ -3004,8 +3004,8 @@
         {
           "source": [
             "test/app.test.ts",
-            883,
-            895,
+            899,
+            996,
             "RRULE respects timezone"
           ]
         },
@@ -3039,16 +3039,16 @@
         {
           "source": [
             "server/engine.ts",
-            248,
-            267,
+            220,
+            239,
             "if (t.target === \"this_session\")"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1711,
-            1729,
+            1739,
+            1757,
             "function taskDialog("
           ]
         },
@@ -3056,8 +3056,8 @@
         {
           "source": [
             "server/engine.ts",
-            273,
-            293,
+            245,
+            265,
             "async runTask"
           ]
         },
@@ -3157,8 +3157,8 @@
         {
           "source": [
             "server/engine.ts",
-            327,
-            331,
+            299,
+            303,
             "  tick() {"
           ]
         },
@@ -3189,24 +3189,24 @@
         {
           "source": [
             "server/engine.ts",
-            1164,
-            1169,
+            816,
+            821,
             "if ((scheduled || jobWake)"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            310,
-            323,
+            282,
+            295,
             "task.receipts ="
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            951,
-            969,
+            1052,
+            1070,
             "automatic due delivery"
           ]
         },
@@ -3217,8 +3217,8 @@
         {
           "source": [
             "server/engine.ts",
-            320,
-            326,
+            292,
+            298,
             "task.error = e.message"
           ]
         }
@@ -3243,9 +3243,357 @@
     {
       "group": "执行机制",
       "id": "extensions",
-      "title": "哪些扩展会运行本机程序？",
+      "title": "怎样给 Pi 装一个可插拔的工具？",
       "blocks": [
-        "文本插件和 MCP 服务的执行方式不同。插件页的发现目录来自仓库内的清单，安装后保存到本地数据库。固定到侧栏的选择保存在当前浏览器。",
+        "先试一次不用改代码的扩展。打开「插件 → 运行时插件」，找到随附的「文本统计」。首次安装默认停用。确认来源后点击「启用」，卡片里会多出工具名和一条斜杠指令，标准模式下的侧栏也会出现入口。",
+        {
+          "warn": "启用、重载和修改运行中的配置都会执行本机代码。插件使用服务账号的主机权限，可以读文件和访问网络。Worker 用于独立启动、停止和回收实例，无法隔离不可信程序。请先审查代码和依赖。"
+        },
+        {
+          "h3": "同一个插件，为什么会出现两个名字？"
+        },
+        "在普通主会话中选标准模式，权限用「修改前询问」或「工作区内修改」。点击侧栏入口，或者在空输入框输入 `/textstats.count` 后按回车。它只填入草稿。补上 `Pi 统计`，检查内容后再发送。此时才会向模型发起请求，可能产生用量。",
+        "模型如果请求 `pi__textstats__count`，页面会显示它实际提交的参数。确认 text 只有 `Pi 统计` 再批准。工具默认忽略空白，返回 4 个字符、2 个汉字、1 个非空行。把 includeSpaces 打开再试，字符数变成 5。字符按 Unicode 码点统计，组合表情可能包含多个码点。",
+        {
+          "source": [
+            "server/extensions/textstats/index.ts",
+            6,
+            18,
+            "const name ="
+          ]
+        },
+        {
+          "source": [
+            "server/extensions/textstats/index.ts",
+            28,
+            35,
+            "characters: Array.from"
+          ]
+        },
+        {
+          "h3": "从模板生成自己的 TypeScript 插件"
+        },
+        "在运行工作台的机器上进入仓库目录。下面的命令复制一份能跑的统计示例，生成新的工具名称和指令。它使用和服务相同的 PI_DATA 配置，默认写到 `.data/extensions/my-count/`。执行时不要覆盖已有插件目录。",
+        {
+          "code": [
+            "本机终端 · 创建插件",
+            "npm run plugin:new -- my-count"
+          ]
+        },
+        "目录名同时是插件 ID。首字符为小写字母，后面可以有小写字母、数字和短横线，总长不超过 24 个字符。内置 ID 和已有目录会被拒绝。Docker 模板中，服务使用 /data 数据卷。使用该模板时可在项目目录执行 `docker compose exec pi-web npm run plugin:new -- my-count`。本次只核对了容器文件布局，未启动 Docker。",
+        {
+          "source": [
+            "server/new-extension.ts",
+            21,
+            34,
+            "const dest ="
+          ]
+        },
+        "先原样运行。回到「运行时插件」点「重新扫描」，启用 my-count。在普通主会话输入 `/my-count.count`，草稿中的工具名应变成 `pi__my-count__count`。如果同时开着示例，工具名前缀能区分两个实例。",
+        "再把这个模板改成字母大写工具。先停用 my-count。用下面两段代码分别替换目录里的两个文件。index.ts 第一行保留生成器为你的机器写好的 import type 路径。这个例子只接收一个字符串，配置里的 prefix 会出现在结果前面。",
+        {
+          "code": [
+            "plugin.json · 插件声明",
+            "{\n  \"id\": \"my-count\",\n  \"name\": \"转大写\",\n  \"version\": \"1.1.0\",\n  \"description\": \"把输入文本转换为大写。\",\n  \"profiles\": [\n    \"standard\"\n  ],\n  \"config\": {\n    \"prefix\": \"结果 \"\n  }\n}"
+          ]
+        },
+        {
+          "code": [
+            "index.ts · 保留原有的 ExtensionContext 类型导入，替换其余部分",
+            "export default function activate(ctx: ExtensionContext) {\n  const name = \"pi__\" + ctx.id + \"__upper\"\n  ctx.command({\n    name: \"upper\",\n    title: \"转大写\",\n    prompt: \"请用 \" + name + \" 转换以下内容。\\n\"\n  })\n  ctx.tool({\n    name: \"upper\",\n    description: \"Convert text to uppercase\",\n    parameters: { text: { type: \"string\" } }\n  }, ({ text }) => String(ctx.config.prefix) + String(text).toUpperCase())\n}"
+          ]
+        },
+        "保存后重新扫描，再启用 my-count。现在应该看到 `/my-count.upper` 和 `pi__my-count__upper`。发出转换 pi-web 的请求，批准工具调用，展开工具消息检查 `结果 PI-WEB`。这两段代码已在临时目录里实际加载，独立调用返回了 `结果 PI-WEB`。真实模型验收使用的是上面的统计示例。",
+        {
+          "h3": "插件能接到哪里？"
+        },
+        {
+          "table": [
+            [
+              "扩展入口",
+              "输入和作用",
+              "何时生效"
+            ],
+            [
+              "plugin.json",
+              "id、name、version 和 description 必填。profiles 可限定标准、批量工具、扩展开发三种模式。config 声明最多 24 项字符串、有限数值或布尔值。",
+              "扫描读取清单和入口文件。配置保存到 SQLite，登录设备可见，避免写入密钥。"
+            ],
+            [
+              "ctx.tool",
+              "注册名称、描述、参数和回调。参数支持 string、integer、number、boolean，声明的字段均必填。回调第二个参数有 session、workspace、profile 和 signal。",
+              "每轮重新组装 Pi 工具表。模型发起调用后逐次确认，即使是完全权限。"
+            ],
+            [
+              "ctx.prompt",
+              "追加系统提示词。只放模型需要知道的用法。",
+              "匹配的下一轮对话。关闭后历史中已有消息不会消失。"
+            ],
+            [
+              "ctx.command",
+              "提供 name、title 和 prompt。网页按插件 ID 生成侧栏按钮和斜杠补全。",
+              "更新后立即刷新。只填入草稿，网页不执行第三方脚本。"
+            ],
+            [
+              "ctx.onDispose",
+              "注册停止回调，用于关连接、撤销定时器。",
+              "正常停用、重载替换或服务正常关闭时按注册逆序执行。强制终止无法保证清理。"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "shared/extensions.ts",
+            47,
+            57,
+            "export interface ExtensionContext"
+          ]
+        },
+        {
+          "source": [
+            "server/extension-worker.ts",
+            90,
+            102,
+            "handlers.set(spec.name"
+          ]
+        },
+        {
+          "source": [
+            "web/app.ts",
+            1846,
+            1854,
+            "function runtimeCommands()"
+          ]
+        },
+        {
+          "h3": "一次工具调用如何穿过工作台"
+        },
+        {
+          "flow": [
+            [
+              "读取清单",
+              "发现包和配置",
+              "extensions"
+            ],
+            [
+              "启用",
+              "Worker 注册工具",
+              "extensions"
+            ],
+            [
+              "发问",
+              "按模式装入 Pi",
+              "engine"
+            ],
+            [
+              "批准",
+              "核对参数和实例",
+              "profiles"
+            ],
+            [
+              "回传",
+              "消息进入历史",
+              "history"
+            ]
+          ]
+        },
+        "服务端读取数据目录下的 extensions 和项目随附示例。清单最多 32 KiB，入口文件最多 1 MiB。默认入口为 index.ts，也可在清单把 entry 设为 index.mjs。TypeScript 由 Node 直接擦除类型，别依赖需要转译的语法。服务器不会从会话工作区自动发现代码。",
+        {
+          "source": [
+            "server/extension-catalog.ts",
+            66,
+            78,
+            "const manifest = file"
+          ]
+        },
+        "每次启用会启动一个 Node Worker。它导入入口并等待默认导出的函数注册完毕，把可序列化的工具说明、提示词和按钮传回主进程。回调函数留在 Worker。一个运行中的插件实例由所有匹配会话共享，有状态工具要按 session 区分数据。",
+        {
+          "source": [
+            "server/extension-worker.ts",
+            137,
+            149,
+            "const mod = await import"
+          ]
+        },
+        "工作台组装会话时检查权限和模式。计划模式、只读权限、子会话、对话模式、精简模式均不注入本地代码插件的工具、快捷指令或提示词。允许使用的会话还要命中插件的模式选项。每次请求会在批准前后检查实例，若期间停用或重载，旧请求不会交给新实例。",
+        {
+          "source": [
+            "shared/extensions.ts",
+            59,
+            69,
+            "export function hasExtensionAccess"
+          ]
+        },
+        {
+          "source": [
+            "server/extensions.ts",
+            218,
+            236,
+            "const valid = ()"
+          ]
+        },
+        "运行时给每个调用分配序号，按序号把结果送给对应请求。启动最长 7 秒，工具等待 30 秒。取消或超时会向插件发送中止信号。长操作需要主动响应 signal，例如将它传给 fetch。已经写入的文件、已发送的请求无法靠取消撤回。",
+        {
+          "source": [
+            "server/extension-runtime.ts",
+            108,
+            124,
+            "const call = ++this.sequence"
+          ]
+        },
+        {
+          "h3": "六个内置工具组是怎么拆开的？"
+        },
+        "内置工具组直接复用工作台的任务、审批和会话服务。引擎逐个调用已选中的工具工厂。停用「命令与后台任务」后，新一轮里不会再提供平台命令和 job 系列工具。任务管理页仍能查看已经启动的进程。关掉定时任务工具也不会暂停已有计划。要停止执行，请单独终止进程或暂停计划。",
+        {
+          "table": [
+            [
+              "ID",
+              "模型能力",
+              "额外限制"
+            ],
+            [
+              "shell",
+              "pwsh 或 bash 以及 job_list、job_output、job_kill",
+              "精简模式仅保留命令，无法用后台管理工具"
+            ],
+            [
+              "schedule",
+              "列出、查看、创建和修改定时任务",
+              "写操作需要审批"
+            ],
+            [
+              "network",
+              "web_fetch、web_search",
+              "搜索还需配置搜索服务，受偏好开关控制"
+            ],
+            [
+              "batch",
+              "batch_read",
+              "仅批量工具模式"
+            ],
+            [
+              "creator",
+              "create_extension",
+              "仅扩展开发模式，创建经批准的停用文本插件"
+            ],
+            [
+              "mcp",
+              "为已启用的服务生成工具",
+              "服务器进程与工具桥接组有各自的开关"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "server/builtins.ts",
+            51,
+            63,
+            "export const builtins"
+          ]
+        },
+        {
+          "source": [
+            "server/engine.ts",
+            694,
+            706,
+            "for (const plugin of builtins)"
+          ]
+        },
+        "在标准、批量工具和扩展开发主会话中，模型可以用 plugin_list 查看清单，用 plugin_manager 请求启停已发现的插件。即使会话有完全权限，用户仍需逐次批准。这个操作跨会话生效。模型不能通过这个接口上传代码或安装远端包。",
+        {
+          "source": [
+            "server/engine.ts",
+            766,
+            785,
+            "\"plugin_manager\","
+          ]
+        },
+        {
+          "h3": "重新扫描、重载和停用分别改变什么？"
+        },
+        {
+          "table": [
+            [
+              "现象",
+              "原因",
+              "处理方法"
+            ],
+            [
+              "扫描后仍显示已停用",
+              "扫描不会执行新插件。",
+              "核对来源和 ID，手动启用。"
+            ],
+            [
+              "磁盘版本有变化",
+              "工作台比较 plugin.json 和入口文件的 SHA-256。运行中保留旧实例，服务重启后拒绝自动运行变更版本。",
+              "检查修改，再点重载。摘要不覆盖其他模块和依赖，需另外审查。"
+            ],
+            [
+              "重载失败但按钮仍能使用",
+              "新实例注册失败时保留旧实例、原配置和原先的生效模式。",
+              "先看卡片错误，修正代码后扫描再重载。旧实例在此期间重启后不会从内存恢复。"
+            ],
+            [
+              "运行中但找不到工具",
+              "开关是服务级的，模型工具表按会话生成。",
+              "核对会话权限和生效模式，另发一轮。检查工具轨迹，区分没注册和模型没选择。"
+            ],
+            [
+              "想完全移除本地插件",
+              "停用会回收实例，磁盘文件仍保留。",
+              "确认停用，将目录移出 extensions 后扫描。历史和已有配置仍保留。"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "server/extension-catalog.ts",
+            85,
+            91,
+            "const revision = createHash"
+          ]
+        },
+        {
+          "source": [
+            "server/extensions.ts",
+            132,
+            147,
+            "private async activate"
+          ]
+        },
+        {
+          "source": [
+            "server/extension-runtime.ts",
+            79,
+            88,
+            "async stop()"
+          ]
+        },
+        {
+          "h3": "与 DeepSeek Harness 的差别"
+        },
+        "上游通过预设声明插件，用 Plugin Manager 管理 profile 条目、组合包和配置。这里把内置能力拆成 TypeScript 工具工厂，用户插件使用独立 Worker，配置写入本机 SQLite。网页接收声明式指令。已有 Cordis 包不能原样安装，任意浏览器组件、官方插件市场和远程组合包安装尚未接入。",
+        {
+          "links": [
+            [
+              "上游插件管理说明",
+              "https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/boot/plugin-manager/README.zh.md"
+            ],
+            [
+              "上游标准预设",
+              "https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/presets/standard.patch.yml"
+            ],
+            [
+              "复验插件",
+              "#checks"
+            ]
+          ]
+        },
+        {
+          "h3": "已有文本插件和 MCP 怎样使用？"
+        },
+        "已有的文本插件和 MCP 仍然从「插件 → 添加插件」管理。发现目录里的条目安装后写入本地数据库，是否固定在侧栏由浏览器单独保存。",
         {
           "table": [
             [
@@ -3272,6 +3620,11 @@
               "MCP",
               "探测或允许该工具的会话启动",
               "启动指定进程并读取可用工具"
+            ],
+            [
+              "运行时插件",
+              "「运行时插件」里手动启用，或批准模型的启用请求",
+              "加载 Node.js 代码，可以注册 Pi 工具、提示词和网页快捷指令"
             ]
           ]
         },
@@ -3286,8 +3639,8 @@
         {
           "source": [
             "server/engine.ts",
-            549,
-            558,
+            521,
+            530,
             "Read a workspace skill"
           ]
         },
@@ -3330,9 +3683,9 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            1118,
-            1136,
+            "server/builtins.ts",
+            476,
+            494,
             "const name = \"mcp__"
           ]
         },
@@ -3354,7 +3707,7 @@
             [
               "暴露给模型",
               "插件已启用，但轨迹里没有调用",
-              "核对会话预设和权限。名字形如 mcp__插件名__工具名"
+              "确认 MCP 工具桥接组和具体服务都已启用，再核对预设和权限。工具名形如 mcp__插件名__工具名。"
             ],
             [
               "执行",
@@ -3387,9 +3740,9 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            1131,
-            1140,
+            "server/builtins.ts",
+            491,
+            500,
             "const result = await conn.call"
           ]
         },
@@ -3399,9 +3752,9 @@
         "设置中支持 SearXNG 请求地址、结果数量、搜索次数和独立开关。查询前显示主机及关键词。网页正文工具要求确认 URL，禁止自动跳转且限制读取量。浏览器面板为单独的 HTTPS 沙盒 iframe，目标站点可拒绝嵌入。",
         {
           "source": [
-            "server/engine.ts",
-            949,
-            968,
+            "server/builtins.ts",
+            322,
+            341,
             "const endpoint = settings.searchUrl"
           ]
         },
@@ -3434,6 +3787,15 @@
               "浏览器在受限框架里打开 HTTPS 页面，网站可能拒绝嵌入"
             ]
           ]
+        }
+      ],
+      "figures": [
+        {
+          "heading": "同一个插件，为什么会出现两个名字？",
+          "image": "runtime",
+          "alt": "运行时插件页显示文本统计已启用，侧栏为统计字数，下方列出命令与后台任务、定时任务等可配置工具组",
+          "caption": "示例把 label 改成了「统计字数」，并取消批量工具模式。左侧是网页入口，蓝色标签分别是 Pi 工具名和网页指令。右侧可以配置、重载或停用。",
+          "width": 920
         }
       ]
     },
@@ -3556,11 +3918,11 @@
         {
           "code": [
             "PowerShell · 逐级核验",
-            "npm run build\nnpm test\n$env:TEST_MODEL = \"qwen2.5:7b\"\nnpm run real\n$env:TEST_MODEL = \"qwen3:8b\"\nnpm run real\nnpm run smoke\nnpm run verify-write\nnpm run verify-jobs\nnpm run verify-team\n# 已在本机配置 Codex 时\nnpm run verify-codex\nnpm run verify-codex-job\nnpm run verify-codex-team"
+            "npm run build\nnpm test\n$env:TEST_MODEL = \"qwen2.5:7b\"\nnpm run real\n$env:TEST_MODEL = \"qwen3:8b\"\nnpm run real\nnpm run smoke\nnpm run verify-write\nnpm run verify-jobs\nnpm run verify-team\nnpm run verify-extensions\n# 已在本机配置 Codex 时\nnpm run verify-codex\nnpm run verify-codex-job\nnpm run verify-codex-team\nnpm run verify-codex-extension"
           ]
         },
         {
-          "verified": "Windows 上的 33 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
+          "verified": "Windows 上的 37 项测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
         },
         {
           "h3": "模型调用了 read，为什么回答为空？"
@@ -3569,16 +3931,16 @@
         {
           "source": [
             "server/engine.ts",
-            479,
-            498,
+            451,
+            470,
             "Read a UTF-8 workspace"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            149,
-            160,
+            165,
+            176,
             "a model supplying explicit zero"
           ]
         },
@@ -3606,16 +3968,16 @@
         {
           "source": [
             "test/app.test.ts",
-            781,
-            792,
+            797,
+            808,
             "restart keeps session history"
           ]
         },
         {
           "source": [
             "test/app.test.ts",
-            798,
-            808,
+            814,
+            824,
             "MCP stdio discovery"
           ]
         },
@@ -3659,8 +4021,8 @@
         {
           "source": [
             "test/app.test.ts",
-            226,
-            252,
+            242,
+            268,
             "test(\"legacy single dependencies"
           ]
         },
@@ -3687,6 +4049,61 @@
             [
               "返回团队任务板",
               "#team"
+            ]
+          ]
+        },
+        {
+          "h3": "证明模型确实用了插件"
+        },
+        "自动化测试会在临时数据目录生成 TypeScript 插件，用落盘记录检查扫描时没有运行代码。它还验证配置错误、重载回退、旧实例清理、重启时的版本校验和审批期间停用。浏览器脚本核对侧栏、斜杠指令、模式筛选和手机布局。",
+        {
+          "source": [
+            "test/extensions.test.ts",
+            94,
+            108,
+            "test(\"local TypeScript"
+          ]
+        },
+        {
+          "source": [
+            "test/app.test.ts",
+            907,
+            920,
+            "test(\"Pi exposes"
+          ]
+        },
+        {
+          "source": [
+            "test/extensions-browser.ts",
+            46,
+            57,
+            "await action(\"enable\")"
+          ]
+        },
+        {
+          "verified": "真实模型 gpt-6.3-astra 通过 npm run verify-codex-extension 测试。脚本用随机 label 启用示例，只批准一次参数严格等于 Pi 统计的统计调用，独立核对 4 个字符、2 个汉字、1 行，再检查模型最终回答里有随机值。测试使用临时数据，会产生模型用量。"
+        },
+        {
+          "source": [
+            "test/real-extension.ts",
+            40,
+            49,
+            "assert.equal(a.kind"
+          ]
+        },
+        {
+          "source": [
+            "test/real-extension.ts",
+            54,
+            67,
+            "m.role === \"toolResult\""
+          ]
+        },
+        {
+          "links": [
+            [
+              "回到插件接入",
+              "#extensions"
             ]
           ]
         }
@@ -4022,16 +4439,16 @@
         {
           "source": [
             "server/main.ts",
-            119,
-            131,
+            121,
+            133,
             "async function api("
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1162,
-            1177,
+            814,
+            829,
             "async run(id:"
           ]
         },
@@ -4045,7 +4462,7 @@
             "文本 = read(当前工作区, 相对路径)\n若文本为空，返回 0\n把 CRLF 统一为 LF\n去掉末尾的一个 LF\n按 LF 分行并返回数量"
           ]
         },
-        "在 `Engine.tools` 构造本轮工具表时注册参数，复用 `store.read` 做路径与大小检查，继续遵循预设筛选。若通用消息已经能表示结果，不需要另加一组 HTTP 路由。确实需要专用展示时，再在网页的消息渲染函数里按工具名处理。",
+        "如果这个能力需要和工作台共享路径检查，可在 server/builtins.ts 声明一个内置工具组，复用 store.read 限制路径和大小。这里的内置工具工厂只在允许写入的主会话路径装配。希望在计划模式也能用的只读工具，还需检查 Engine.tools 的只读分支。如果只处理用户提供的文本，可以直接用第 14 章的本地插件。",
         {
           "trace": [
             [
@@ -4053,9 +4470,9 @@
               "构造调用参数",
               "工具名称、参数形状和必填字段决定模型能发出什么请求。",
               [
-                "server/engine.ts",
-                54,
-                71,
+                "server/tool.ts",
+                2,
+                19,
                 "function tool("
               ]
             ],
@@ -4064,9 +4481,9 @@
               "文本消息",
               "通用适配器把普通返回值序列化，过长时截断。",
               [
-                "server/engine.ts",
-                73,
-                85,
+                "server/tool.ts",
+                21,
+                33,
                 "const data = await fn"
               ]
             ],
@@ -4076,8 +4493,8 @@
               "页面从工具消息读取名字、错误标记和正文。",
               [
                 "web/app.ts",
-                909,
-                918,
+                922,
+                931,
                 "if (m.role === \"toolResult\")"
               ]
             ]
@@ -4088,7 +4505,7 @@
           "h3": "上游行为与本项目的对应关系"
         },
         "上游 Web 装配中的 145 个配置 ID 包含 121 个插入行，也有配置覆盖和禁用项。仓库中的 FEATURES.md 为每一项提供上游行号、适配说明和本地代码入口。配置表无法替代端到端验收，不能把行数换算成功能覆盖率。",
-        "这里以独立 HTTP 服务替代 Cordis 宿主，以 Pi 原生工具替代 DSH 工具注册，以 DOM 和 TypeScript 管理页面。上游通用 PTC 运行时、动态 Cordis 扩展、官方登录、云端同步、远程设备桥接、系统级沙箱和原生 Office 组件仍存在差异。",
+        "本项目使用独立 HTTP 服务、Pi 工具和 TypeScript 页面。第 14 章给出原生插件开发流程。与上游仍有差异的部分包括通用 PTC 运行时、Cordis 包兼容和动态浏览器组件、官方登录、云端同步、远程设备桥接、系统级沙箱和原生 Office 组件。",
         {
           "table": [
             [

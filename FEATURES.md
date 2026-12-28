@@ -8,6 +8,8 @@
 
 [核心功能核查](CORE-AUDIT.md)另列运行时行为和证据，涵盖后台命令、日历调度、异步委派及仍缺少的工具。
 
+[本地插件开发手册](docs/README.md#extensions)说明如何新增和停用插件。下表按内置工具组默认开启时的行为对照。
+
 ## 预设及工具
 
 | 上游预设 | 对应 Pi 预设 | 实现及差异 |
@@ -56,7 +58,7 @@
 | [`mcp-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L171) | 装配 | 部分 | MCP 支持 stdio 的握手、工具发现和调用，未接入账号服务与所有传输协议。 [实现](server/process.ts) |
 | [`mcp-account`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L177) | 装配 | 未提供 | 未连接官方登录、通知、账号凭据与设备中继服务。  |
 | [`workspace-controller`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L181) | 装配 | 适配 | 以服务指定根目录为边界，保存工作区并通过 HTTP 读写。 [实现](server/store.ts) |
-| [`cordis-host-runner`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L186) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
+| [`cordis-host-runner`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L186) | 装配 | 替换 | [Node Worker](server/extension-runtime.ts) 启动本地 TypeScript 插件，支持重载与停止，不兼容 Cordis 宿主 API。 |
 | [`web-startup`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L191) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
 | [`webserver`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L202) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
 | [`web-runtime`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L219) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
@@ -69,7 +71,7 @@
 | [`authentication-token`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L274) | 装配 | 适配 | 启动令牌兑换 HttpOnly Cookie，登录设备可查看和撤销。 [实现](server/devices.ts) |
 | [`file-upload`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L279) | 装配 | 适配 | 文本、图片和 Office 正文通过选择、拖拽或粘贴进入提示。 [实现](web/app.ts) |
 | [`api-remotes`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L282) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
-| [`cordis-client-runner`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L285) | 装配 | 替换 | Cordis 服务、远程调用和启动装配改为 Node HTTP、SSE、WebSocket 和静态资源。 [实现](server/main.ts) |
+| [`cordis-client-runner`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L285) | 装配 | 替换 | [网页](web/app.ts)渲染声明式快捷指令，未执行任意第三方网页脚本。 |
 | [`ui-theme`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L288) | 装配 | 适配 | 主题、导航、可调整宽度的左右侧栏与窄屏折叠通过 CSS 和浏览器状态实现。 [实现](web/styles.css) |
 | [`locale`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L291) | 装配 | 部分 | 主要使用简体中文，无多语言包切换。 [实现](web/app.ts) |
 | [`shortcuts`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L294) | 装配 | 部分 | 九项操作支持录制、冲突提示、解绑和恢复默认。发送与换行仍是固定按键。 [实现](web/keyboard.ts) |
@@ -100,7 +102,7 @@
 | [`ui-device-info`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L397) | 装配 | 适配 | 启动令牌兑换 HttpOnly Cookie，登录设备可查看和撤销。 [实现](server/devices.ts) |
 | [`remote-connection`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L400) | 装配 | 未提供 | 未连接官方登录、通知、账号凭据与设备中继服务。  |
 | [`ui-settings-models`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L403) | 装配 | 适配 | Pi 模型配置、密钥来源、上下文限制、视觉与思考参数和测试连接。另支持 [本机 Codex 登录](server/codex.ts)。 [实现](server/models.ts) |
-| [`ui-plugin-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L409) | 装配 | 部分 | 维护本地目录与安装清单，支持文本扩展与 MCP，不连接官方市场。 [实现](shared/catalog.ts) |
+| [`ui-plugin-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L409) | 装配 | 部分 | [插件管理页](web/app.ts)支持扫描、配置、按模式启停和热重载，未连接官方市场。 |
 | [`ui-connector-account`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L414) | 装配 | 未提供 | 未连接官方登录、通知、账号凭据与设备中继服务。  |
 | [`ui-conversation`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L417) | 装配 | 适配 | 流式聊天、引用消息、模型工具调用、审批和回答提问。 [实现](web/app.ts) |
 | [`ui-approval`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L420) | 装配 | 适配 | 流式聊天、引用消息、模型工具调用、审批和回答提问。 [实现](web/app.ts) |
@@ -110,7 +112,7 @@
 | [`ui-attachment`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L433) | 装配 | 适配 | 文本、图片和 Office 正文通过选择、拖拽或粘贴进入提示。 [实现](web/app.ts) |
 | [`ui-file-drag`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L436) | 装配 | 适配 | 文本、图片和 Office 正文通过选择、拖拽或粘贴进入提示。 [实现](web/app.ts) |
 | [`ui-tool`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L440) | 装配 | 适配 | 流式聊天、引用消息、模型工具调用、审批和回答提问。 [实现](web/app.ts) |
-| [`ui-cordis`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L443) | 装配 | 未提供 | 没有 Cordis 运行时及其动态界面。  |
+| [`ui-cordis`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L443) | 装配 | 部分 | [侧栏与指令](web/app.ts)支持本地插件贡献快捷按钮和斜杠指令，未兼容 Cordis 界面组件。 |
 | [`deliverable-file-references`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L446) | 装配 | 部分 | present 交付预览与下载，写入记录和 Git 状态。[比较回合前后的 Git 状态](server/worktree.ts)，限定仓库根目录和最近一次运行。 [实现](web/app.ts) |
 | [`ui-deliverables`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L452) | 装配 | 部分 | present 交付预览与下载，写入记录和 Git 状态。[比较回合前后的 Git 状态](server/worktree.ts)，限定仓库根目录和最近一次运行。 [实现](web/app.ts) |
 | [`workspace-changes`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L457) | 装配 | 部分 | present 交付预览与下载，写入记录和 Git 状态。[比较回合前后的 Git 状态](server/worktree.ts)，限定仓库根目录和最近一次运行。 [实现](web/app.ts) |
@@ -148,7 +150,7 @@
 | [`ui-plan`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L583) | 装配 | 适配 | 只读规划、计划预览、保存与确认后切换到执行。 [实现](web/app.ts) |
 | [`ui-user-questions`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L586) | 装配 | 适配 | 流式聊天、引用消息、模型工具调用、审批和回答提问。 [实现](web/app.ts) |
 | [`ui-trajectory`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L589) | 装配 | 部分 | 按轮次检索、折叠和查看工具时长。没有完整的上游运行日志及子调用树。 [实现](web/app.ts) |
-| [`tool-plugin-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L609) | 关闭¹ | 部分 | 维护本地目录与安装清单，支持文本扩展与 MCP，不连接官方市场。 [实现](shared/catalog.ts) |
+| [`tool-plugin-manager`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L609) | 关闭¹ | 部分 | [plugin_list 和 plugin_manager](server/engine.ts)支持查看清单、批准后启停插件，不安装远程组合包。 |
 | [`tool-bash`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L612) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
 | [`tool-pwsh`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L615) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |
 | [`tool-jobs`](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/cordis.patch.yml#L628) | 关闭¹ | 部分 | 按会话隔离、超时转后台、等待、增量读取、取消和完成通知。输出保留和通知时机有差异。 [实现](server/jobs.ts) |

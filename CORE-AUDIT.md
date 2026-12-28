@@ -1,6 +1,6 @@
 # DSH Web 核心功能核查
 
-**当前仍有功能差异。** 本次实际跑通了后台命令、三种自动化投递、一层异步子会话和带版本检查的共享任务板。对照基准是 DeepSeek Harness [e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4)，本项目验证版本为 [8a06bd3](https://github.com/baozibz/pi-dsh-web/commit/8a06bd3221a2f307a451cd5427fb4520fa046867)。本次检查读取上游源码，在 Pi 端跑测试。未运行两套产品的逐屏差分测试。
+**当前仍有功能差异。** 本次实际跑通了后台命令、三种自动化投递、一层异步子会话和带版本检查的共享任务板。对照基准是 DeepSeek Harness [e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4)，本项目验证版本为 [65143e6](https://github.com/baozibz/pi-dsh-web/commit/65143e6326fb5bdc325cfc2d6f27982462afedcc)。本次检查读取上游源码，在 Pi 端跑测试。未运行两套产品的逐屏差分测试。
 
 先读[标准预设](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/presets/standard.patch.yml#L23)，再看具体工具注册、执行函数、服务状态和页面订阅。上游主配置中关闭的工具可能由预设重新启用。[145 个配置项](FEATURES.md)包含服务和配置覆盖，无法据此计算完成率。
 
@@ -49,6 +49,15 @@
 - 成员限主会话及其直属只读子会话。工具可按名称或会话 ID 指派，不能跨团队。任务就绪不会自动发送消息。界面可手动继续对话，模型可使用 `send_message`。
 - 四个新工具为 `team_task_create`、`team_task_list`、`team_task_get`、`team_task_update`。旧的 `team_assign` 限主会话，和网页 `/api/board` 一样，修改已有记录需提供 `revision`。原有单依赖数据可继续读取。每张板最多保留 256 个未删除项，长列表可提前分页。
 
+## 运行时插件
+
+对照上游的[插件管理](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/boot/plugin-manager/README.zh.md)和[标准预设](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/packages/bundle/web-app/presets/standard.patch.yml)，本仓库用 Pi 工具工厂和 Worker 适配。
+
+- [六个内置组](server/builtins.ts)支持模式筛选。停用模型工具不终止已有作业，不暂停计划，也不禁用人工终端。
+- [本地插件](server/extensions.ts)默认停用，配置写入 SQLite。扫描只读清单和入口，更新时先启动新实例，成功后替换。启用需要信任本机代码，Worker 没有主机权限隔离。
+- [本机夹具](test/app.test.ts)验证审批、拒绝、撤回和模式过滤。[生命周期测试](test/extensions.test.ts)覆盖初始化、热重载、退出、重启和损坏清单。[浏览器测试](test/extensions-browser.ts)核对按钮和指令。[真实 Codex 测试](test/real-extension.ts)验证工具调用、准确统计和随机值回传。
+- 尚未提供 Cordis 包兼容、在线安装任意 npm 包和任意浏览器代码注入。前端只接收声明式按钮与草稿指令。
+
 ## 其他明确缺口
 
 以下项目按源码与工具注册情况判断。表中的测试只覆盖列出的操作。
@@ -66,7 +75,8 @@
 
 | 命令 | 对应证据 |
 | --- | --- |
-| `npm test` | 33 项测试通过。包括[真实进程与任务归属](test/jobs.test.ts)、[Pi 夹具、子会话和调度](test/app.test.ts)。夹具使用本机 HTTP 服务控制模型响应。 |
+| `npm run verify-extensions`、`npm run verify-codex-extension` | Edge 桌面与手机布局、真实 Codex 单次批准与统计结果核对均通过。 |
+| `npm test` | 37 项测试通过。包括[真实进程与任务归属](test/jobs.test.ts)、[Pi 夹具、子会话和调度](test/app.test.ts)。夹具使用本机 HTTP 服务控制模型响应。 |
 | `npm run verify-jobs` | [Edge 双会话测试](test/jobs-browser.ts)验证输出、取消、失败、展开、刷新和停止子会话。 |
 | `npm run verify-codex-job` | [真实 Codex](test/real-job.ts)只放行预期的固定读取命令。校验 `pwsh` 和 `job_output` 的同一任务 ID、退出码、随机值、模型回答及页面任务来源接口。实测模型为 `gpt-6.3-astra`。 |
 | `npm run smoke`、`npm run verify-write` | [Edge 与 Qwen3](test/browser.ts)实际执行日历任务并查看记录，检查终端、工具轨迹、刷新和窄屏，再[批准写入并撤销](test/real-write.ts)。 |

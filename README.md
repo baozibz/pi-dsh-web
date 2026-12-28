@@ -82,13 +82,29 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 | 会话 | 流式输出、思考与工具轨迹、停止、排队、插入、搜索、置顶、归档、分支、回退、重试、压缩、导出 Markdown |
 | 工作区 | 新建目录、文件搜索、读写、图片、文档预览、按回合比对 Git 状态、查看差异、模型修改撤销、交付文件 |
 | Agent | 五套预设、计划预览与执行、权限确认、目标续跑、共享任务板、多项前置、版本冲突与写入范围提醒、待办、角色、异步只读委派、等待与回传、顺序工作流 |
-| 扩展 | 本地指令和技能、内置发现目录、MCP stdio 服务配置和探测、可选网页搜索 |
+| 扩展 | 可热重载的 TypeScript 插件、按模式选择内置工具组、本地指令和技能、内置发现目录、MCP stdio 服务配置和探测、可选网页搜索 |
 | 自动化 | 单次、按分钟、Cron 或 RRULE。支持投递到已有会话、首次新建后复用、每次新建，保留最近 50 条运行记录 |
 | 后台任务 | 按会话查看、增量读取、等待、前台超时转后台、停止和完成通知。刷新保留，重启服务后丢失任务记录 |
 | 工具面板 | 多终端、Shell 选择、重连、跨标签页接管输入、会话活动、后台任务实时输出、文件、变更、大纲和受限网页查看 |
 | 设置 | 主题、模型、上下文、系统指令、步骤上限、命令超时、网页工具、用量、快捷键录制和设备撤销 |
 
 与原版的主要差异包括官方账号登录与云同步、远程设备桥接、官方插件市场和 Cordis 插件兼容、桌面原生浏览器及 Office 高保真渲染。Office 预览提取正文或单元格。导入仅恢复导出记录中当前分支的问答文本。工作流按顺序执行只读子会话。未实现完整的 DSH 事件日志、沙盒和所有插件协议。
+
+## 试用运行时插件
+
+在「插件 → 运行时插件」启用随附的「文本统计」。回到标准模式的普通主会话，输入 `/textstats.count` 并回车，检查草稿后加上 `Pi 统计` 再发送。批准模型调用 `pi__textstats__count` 后，默认结果为 4 个字符、2 个汉字、1 个非空行。
+
+![运行时插件的配置、快捷入口和工具组](assets/guide/runtime.png)
+
+要写自己的插件，在服务所在项目目录执行以下命令。
+
+```sh
+npm run plugin:new -- my-count
+```
+
+打开输出目录里的 `plugin.json` 和 `index.ts`。在插件页重新扫描并启用，修改代码后再扫描、重载。默认路径为 `.data/extensions/my-count/`。插件可注册 Pi 工具、系统提示词、斜杠指令和侧栏按钮。六个内置工具组也能按模式启停。配置保存在 SQLite，影响所选模式下的所有会话。
+
+**只运行可信插件。** 插件在 Node Worker 中拥有服务账号的主机权限。入口文件和清单的版本检查不涵盖依赖。运行时插件采用本项目接口，无法直接安装 Cordis 包。详见[插件开发与故障排查](docs/README.md#extensions)、[接口定义](shared/extensions.ts)和[示例代码](server/extensions/textstats/index.ts)。
 
 ## 试用共享任务板
 
@@ -98,7 +114,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 ## 中文图解手册
 
-用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 10 张工作台截图，图上的数字对应下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
+用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 11 张工作台截图，带标号的图片可对照下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
 
 | 想解决的问题 | 从这里开始 |
 | --- | --- |
@@ -126,7 +142,7 @@ curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/inde
 
 如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 175 处源码定位，对应 [8a06bd3](https://github.com/baozibz/pi-dsh-web/commit/8a06bd3221a2f307a451cd5427fb4520fa046867)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 197 处源码定位，对应 [65143e6](https://github.com/baozibz/pi-dsh-web/commit/65143e6326fb5bdc325cfc2d6f27982462afedcc)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
@@ -150,10 +166,12 @@ npm run smoke
 npm run verify-write
 npm run verify-jobs
 npm run verify-team
+npm run verify-extensions
 # 已启用 PI_CODEX_MODEL 时可执行
 npm run verify-codex
 npm run verify-codex-job
 npm run verify-codex-team
+npm run verify-codex-extension
 ```
 
 - `npm test` 使用临时目录和本机模型夹具，覆盖审批、文件冲突、停止、会话、自动化、MCP、工作流和进程重启。
@@ -161,9 +179,10 @@ npm run verify-codex-team
 - `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
 - `npm run verify-jobs` 用 Edge 检查会话隔离、输出、退出码、停止和刷新。`npm run verify-codex-job` 让 Codex 发起后台读取，用 `job_output` 取回随机值并验证任务 ID。测试只放行一次指定的文件读取命令。
 - `npm run verify-team` 在隔离工作区验证团队任务板、会话侧栏和多端编辑冲突。`npm run verify-codex-team` 调用真实 Codex 认领并完成任务，验证随机编号和版本变更，会消耗模型额度。
+- `npm run verify-extensions` 用 Edge 验证配置、热重载、快捷指令和手机布局。`npm run verify-codex-extension` 使用已登录的 Codex 实测插件工具和随机标签，会消耗模型额度。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上通过 33 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
+本次在 Windows 和 Node.js 24.22 上通过 37 项测试。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
 从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[终端和 MCP](server/process.ts)、[后台任务](server/jobs.ts)、[日历规则](server/schedule.ts) 和 [子会话](server/agents.ts) 阅读实现。
 
