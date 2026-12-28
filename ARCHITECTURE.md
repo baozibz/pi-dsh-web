@@ -65,6 +65,8 @@ flowchart TB
 | 变更某个工具的权限 | [共同只读判断](shared/access.ts) · [协作工具](server/tools/collaboration.ts) · [插件工具](server/tools/plugins.ts) | 先筛选本轮工具。修改文件需要审批时，批准后再比对旧值。插件工具执行前需确认实例仍然有效。 |
 | 加一个业务接口 | [会话](server/api/sessions.ts) · [工作区](server/api/workspace.ts) · [设置](server/api/settings.ts) | 在对应的命令组中校验参数。重名会阻止启动。HTTP 层保留登录、设备、终端、请求大小和响应格式。 |
 | 修改流式输出或断线恢复 | [事件定义](shared/events.ts) · [订阅与清理](web/transport.ts) · [页面渲染](web/app.ts) | 服务端和浏览器共享事件名及数据类型。重连后重新获取快照和当前历史。停止监听时撤销延时刷新和未绘制的帧。 |
+| 改动发送和重试 | [草稿](web/drafts.ts) · [等待队列](server/prompt-queue.ts) · [入库](server/store.ts) | 按工作区和会话隔离草稿。提交失败且内容未变时复用请求 ID。消费时在同一事务写入用户消息和请求 ID。 |
+| 改动后台日志 | [增量读取](server/jobs.ts) · [任务面板](web/jobs.ts) | 浏览器和模型分别计算读取位置。按原始 UTF-16 长度推进，在展示和导出时应用遮盖设置。 |
 | 修改自动化、看板或终端 | [任务表单](web/task-dialog.ts) · [调度](server/automation.ts) · [看板](web/team-board.ts) · [终端](web/terminal.ts) | 自动化负责触发，任务板保存分工，终端的输入权绑定浏览器连接。各模块分别管理自己的状态。 |
 
 ### 为什么一次失败不会占住会话？
@@ -120,16 +122,25 @@ flowchart TB
 <a id="jobs"></a>
 ## 04　命令启动后，谁在等谁？
 
-![模型命令从前台返回或进入后台，网页读取快照，模型增量读取，进程退出后尝试通知会话](assets/architecture/jobs.svg)
+![模型命令从前台返回或进入后台，网页和模型独立续读，进程退出后尝试通知会话](assets/architecture/jobs.svg)
 
 假设一个模型命令运行 45 秒，前台只等 10 秒，而且当前模式允许转后台。第 10 秒工具返回 `job_id` 和 `promoted: true`，同一个进程继续运行。此时再提交一遍命令可能重复写文件。应当带原 ID 查询状态。
 
-- **看进度。** jobs 事件只通知工作区、会话和计数变化。面板通过 `/api/jobs` 读取快照，不影响模型已读到哪里。
+- **看进度。** jobs 事件携带工作区、会话和计数。面板向 `/api/jobUpdates` 提交每个任务已读到的位置。位置有效时只返回新增文本，位置过旧时重取剩余输出。关闭面板会释放缓存。原有 `/api/jobs` 仍可读取完整快照。
 - **取输出。** `job_output` 校验工作区、所属会话和任务 ID。它只推进实际返回的字符数。若 `more` 为真就继续读，若 `gap` 为真则较早的输出已被缓冲区丢弃。
 - **等退出。** 等待读取超时会释放等待。终止命令需明确停止。模型后台任务自然退出时即使退出码非零，也可能产生通知。手工命令和被终止的命令不走同一路径。
 - **查通知。** 主会话空闲、已正常结束、未归档、权限和模式符合条件，才可能自动开启后续一轮。连续自动唤醒最多三轮。任务状态和输出仍以任务记录为准。
 
-[输出与等待示例](docs/README.md#terminal) · [Jobs](server/jobs.ts) · [会话唤醒](server/engine.ts) · [进程测试](test/jobs.test.ts)
+[输出与等待示例](docs/README.md#terminal) · [Jobs](server/jobs.ts) · [会话唤醒](server/engine.ts) · [进程测试](test/jobs.test.ts) · [增量传输对照](test/job-updates.test.ts)
+
+### 04.1 断线后如何知道还有几条消息在等？
+
+1. **提交。** [草稿管理器](web/drafts.ts)记录文本版本和本次附件。请求失败且没有改动时，同页重试使用原 ID。服务端先查本次运行的待处理消息、会话保留的主请求 ID 和最近 64 个已写入的请求 ID。
+2. **等待。** Pi 和 OpenCode 自己执行插话与追问。[PromptQueue](server/prompt-queue.ts)保留交给后端的消息对象，用来匹配消费回调。接入新后端时，需要把原对象传给 record。即使文字相同，这两条指令也各有自己的位置。
+3. **消费。** 等待表收到新消息时，queued 事件带上完整的待处理预览。消息进入历史时，message 事件携带剩余队列。客户端按快照更新。重新连接时，通过 history.queue 恢复现有运行的等待顺序。
+4. **收尾。** 聊天和工作流通过同一个 finish 结束，随后检查等待投递的子会话报告和后台任务通知。未执行的追问随本轮结束释放。服务重启后，已保存的历史和最近请求 ID 仍在，未执行消息不会自动重放。
+
+[双后端队列与工作流测试](test/queue.test.ts) · [浏览器排队与刷新](test/queue-browser.ts) · [慢回执与附件隔离](test/drafts-browser.ts)
 
 <a id="delegation"></a>
 ## 05　定时任务和子会话都能启动一轮对话吗？

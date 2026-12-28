@@ -585,7 +585,7 @@ function jobs() {
         120,
         "blue",
         "面板查看",
-        "读取当前输出快照",
+        "按各任务位置续读输出",
         "不移动模型的读取位置",
       ),
       card(
@@ -618,7 +618,7 @@ function jobs() {
         1170,
       ),
     ],
-    "server/jobs.ts     ·     server/builtins.ts     ·     server/engine.ts     ·     test/jobs.test.ts",
+    "server/jobs.ts     ·     web/jobs.ts     ·     server/engine.ts     ·     test/job-updates.test.ts",
   );
 }
 
