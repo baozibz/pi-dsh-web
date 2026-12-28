@@ -5,30 +5,18 @@ import {
 } from "node:http";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import type { AgentInput } from "./agent.ts";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   normalizeContext,
   validateToolArguments,
-  type Message,
   type ToolCall,
   type ToolResultMessage,
   type UserMessage,
 } from "@earendil-works/pi-ai";
-import type { ModelConfig, Thinking } from "../shared/types.ts";
 import { streamModel } from "./models.ts";
 import { check, uuid } from "./store.ts";
 
-export interface OpenCodeOptions {
-  model: ModelConfig;
-  thinking: Thinking;
-  system: string;
-  history: Message[];
-  tools: AgentTool[];
-  step: () => void;
-  emit: (event: string, data: object) => void;
-  record: (message: Message) => void;
-  delta: (key: "text" | "thinking", text: string) => void;
-}
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -52,7 +40,7 @@ export class TurnBridge {
   private server = createServer((req, res) => {
     void this.handle(req, res);
   });
-  private options: OpenCodeOptions;
+  private options: AgentInput;
   private signal: AbortSignal;
   private fail: (e: Error) => void;
   private pending: ToolCall[] = [];
@@ -63,7 +51,7 @@ export class TurnBridge {
   private steering: UserMessage[];
   completed = false;
   constructor(
-    options: OpenCodeOptions,
+    options: AgentInput,
     signal: AbortSignal,
     steering: UserMessage[],
     fail: (e: Error) => void,
@@ -179,7 +167,7 @@ export class TurnBridge {
     check(index >= 0, "OpenCode 工具调用与模型请求不匹配");
     const [call] = this.pending.splice(index, 1);
     const start = Date.now();
-    this.options.emit("tool", { name: call.name });
+    this.options.tool(call.name);
     let isError = false;
     let content: ToolResultMessage["content"];
     try {

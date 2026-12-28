@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import {
   appliesTo,
   hasExtensionAccess,
@@ -12,14 +13,8 @@ import {
   resetBindings,
   setupResize,
 } from "./keyboard.ts";
-import { createIcons, icons } from "lucide";
 import { boardItems, inspectBoard } from "../shared/board.ts";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
 import type {
-  BoardItem,
   Session,
   State,
   Options,
@@ -30,57 +25,56 @@ import type {
 } from "../shared/types.ts";
 import type { Message } from "@earendil-works/pi-ai";
 import { office, readChatFiles, bytes } from "./preview.ts";
-function $(selector: "#prompt" | "#editor"): HTMLTextAreaElement;
-function $(selector: "#modal"): HTMLDialogElement;
-function $(selector: "#login" | "dialog form"): HTMLFormElement;
-function $(selector: "#send"): HTMLButtonElement;
-function $(
-  selector: "#upload" | "#answer" | "#login input" | "#searchBox",
-): HTMLInputElement;
-function $(selector: `[name=${string}]`): HTMLInputElement;
-function $(selector: string): HTMLElement;
-function $(selector: string) {
-  return document.querySelector<HTMLElement>(selector)!;
-}
-const esc = (v: unknown) =>
-  String(v ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
-const icon = (name: string) =>
-  name ? '<i data-lucide="' + name + '"></i>' : "";
-const btn = (
-  act: string,
-  label = "",
-  glyph = "",
-  id: string | number = "",
-  cls = "",
-  title = "",
-) =>
-  '<button type="button" data-act="' +
-  act +
-  '" data-id="' +
-  esc(id) +
-  '" class="' +
-  cls +
-  '" title="' +
-  esc(title || label) +
-  '">' +
-  icon(glyph) +
-  (label ? '<span class="clip">' + esc(label) + "</span>" : "") +
-  "</button>";
-const html = (target: string | Element, body: string) => {
-  const el = typeof target === "string" ? $(target) : target;
-  el.innerHTML = body;
-  return el;
-};
-const draw = () => createIcons({ icons });
-const promptBox = $("#prompt"),
-  modal = $("#modal"),
-  pop = $("#pop");
+import { catalog, profiles, validProfile } from "../shared/catalog.ts";
+
+import {
+  $,
+  esc,
+  icon,
+  btn,
+  html,
+  draw,
+  promptBox,
+  modal,
+  pop,
+  time,
+  age,
+  md,
+  empty,
+  row,
+  grow,
+  field,
+  select,
+  toast,
+  guard,
+  dialog,
+  ask,
+  menu,
+  download,
+} from "./ui.ts";
+import { createApi, subscribe } from "./transport.ts";
+import { createTerminal } from "./terminal.ts";
+import { createBoard } from "./team-board.ts";
+import { taskDialog } from "./task-dialog.ts";
+const api = createApi(() => {
+  $("#gate").hidden = false;
+  $("#app").hidden = true;
+  modal.close();
+  disconnect?.();
+  detachTerminal();
+});
+const { terminal, detachTerminal, takeTerminal } = createTerminal(
+  api,
+  () => space,
+  () => tab === "terminal",
+);
+const { renderBoard, showBoard, boardAction, teamLabels, filterBoard } =
+  createBoard({
+    api,
+    refresh,
+    sessions: () => state.sessions,
+    current: () => byId("sessions", sid),
+  });
 const textOf = (m: Message) =>
   typeof m.content === "string"
     ? m.content
@@ -89,44 +83,6 @@ const textOf = (m: Message) =>
         .map((x) => x.text)
         .join("\n");
 const content = (m: Message) => (Array.isArray(m.content) ? m.content : []);
-const time = (t: number) =>
-  new Date(t).toLocaleString("zh-CN", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-const age = (t: number) => {
-  const n = Math.floor((Date.now() - t) / 60000);
-  return n < 1
-    ? "刚刚"
-    : n < 60
-      ? n + "分钟前"
-      : n < 1440
-        ? Math.floor(n / 60) + "小时前"
-        : time(t).split(" ")[0];
-};
-const md = (text: string) =>
-  DOMPurify.sanitize(marked.parse(text || "", { breaks: true, async: false }), {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: [
-      "style",
-      "img",
-      "form",
-      "button",
-      "input",
-      "textarea",
-      "select",
-      "video",
-      "audio",
-      "iframe",
-      "object",
-      "details",
-      "dialog",
-    ],
-    FORBID_ATTR: ["style", "class", "id", "name"],
-    ALLOW_DATA_ATTR: false,
-  });
 const mask = (v: string) =>
   state?.settings.mask
     ? String(v).replace(
@@ -135,202 +91,11 @@ const mask = (v: string) =>
       )
     : v;
 const textBlock = (v: string) => "<pre>" + esc(mask(v)) + "</pre>";
-const empty = (title: string, glyph = "inbox", action = "") =>
-  '<div class="zero">' + icon(glyph) + esc(title) + action + "</div>";
-const row = (...parts: string[]) =>
-  '<div class="row wrap">' + parts.join("") + "</div>";
-const grow = '<span class="grow"></span>';
-const field = (
-  title: string,
-  name: string,
-  value: unknown = "",
-  type = "text",
-  attrs = "",
-) =>
-  "<label>" +
-  esc(title) +
-  (type === "area"
-    ? '<textarea name="' +
-      name +
-      '" rows="5" ' +
-      attrs +
-      ">" +
-      esc(value) +
-      "</textarea>"
-    : type === "check"
-      ? '<input type="checkbox" name="' +
-        name +
-        '" ' +
-        (value ? "checked" : "") +
-        ">"
-      : '<input name="' +
-        name +
-        '" type="' +
-        type +
-        '" value="' +
-        esc(value) +
-        '" ' +
-        attrs +
-        ">") +
-  "</label>";
-const select = (
-  label: string,
-  name: string,
-  items: { id: string; name?: string }[],
-  current: string,
-) =>
-  "<label>" +
-  label +
-  '<select name="' +
-  name +
-  '">' +
-  items
-    .map(
-      (x) =>
-        '<option value="' +
-        esc(x.id) +
-        '" ' +
-        (x.id === current ? "selected" : "") +
-        ">" +
-        esc(x.name || x.id) +
-        "</option>",
-    )
-    .join("") +
-  "</select></label>";
-let timer: ReturnType<typeof setTimeout>;
-function toast(message: string) {
-  clearTimeout(timer);
-  const el = modal.open ? $("#formError") : $("#toast");
-  if (!el) return;
-  el.textContent = message;
-  el.hidden = false;
-  timer = setTimeout(() => (el.hidden = true), 5200);
-}
-async function api(op: string, args = {}) {
-  const res = await fetch("/api/" + op, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(args),
-  });
-  const data = await res.json();
-  if (res.status === 401) {
-    $("#gate").hidden = false;
-    $("#app").hidden = true;
-    modal.close();
-    source?.close();
-  }
-  if (!res.ok) throw Error(data.error);
-  return data;
-}
-const guard =
-  <T extends unknown[]>(fn: (...args: T) => unknown) =>
-  async (...args: T) => {
-    try {
-      return await fn(...args);
-    } catch (e) {
-      toast(e.message);
-    }
-  };
-function dialog(
-  title: string,
-  body: string,
-  save?: (data: Record<string, any>) => unknown,
-  caption = "保存",
-) {
-  modal.close();
-  html(
-    modal,
-    "<header><h3>" +
-      esc(title) +
-      "</h3>" +
-      btn("close", "", "x", "", "", "关闭") +
-      "</header><form>" +
-      body +
-      '<p class="danger" id="formError" hidden></p>' +
-      (save
-        ? "<footer>" +
-          btn("close", "取消") +
-          '<button class="primary">' +
-          esc(caption) +
-          "</button></footer>"
-        : "") +
-      "</form>",
-  );
-  modal.showModal();
-  draw();
-  $("dialog form").onsubmit = guard(async (e) => {
-    e.preventDefault();
-    if (!save) return;
-    const form = e.target as HTMLFormElement,
-      button = form.querySelector<HTMLButtonElement>("button.primary");
-    button.disabled = true;
-    try {
-      const data: Record<string, unknown> = Object.fromEntries(
-        new FormData(form),
-      );
-      for (const c of form.querySelectorAll<HTMLInputElement>(
-        "[type=checkbox]",
-      ))
-        data[c.name] = c.checked;
-      await save(data);
-      if (form.isConnected) modal.close();
-    } finally {
-      button.disabled = false;
-    }
-  });
-}
-const ask = (
-  title: string,
-  label: string,
-  value: string,
-  fn: (value: string) => unknown,
-  type = "text",
-) =>
-  dialog(title, field(label, "value", value, type, "required"), (x) =>
-    fn(x.value),
-  );
-function menu(anchor: HTMLElement, items: (string | number)[][]) {
-  html(
-    pop,
-    items
-      .map((a) =>
-        a
-          ? btn(
-              String(a[0]),
-              String(a[1]),
-              String(a[2] || ""),
-              a[3],
-              String(a[4] || ""),
-            )
-          : "<hr>",
-      )
-      .join("") || "<small>暂无内容</small>",
-  );
-  pop.hidden = false;
-  draw();
-  const r = anchor.getBoundingClientRect();
-  pop.style.left =
-    Math.max(5, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
-  pop.style.top =
-    (r.bottom + pop.offsetHeight < innerHeight - 4
-      ? r.bottom + 4
-      : Math.max(4, r.top - pop.offsetHeight - 4)) + "px";
-}
-function download(file: string, value: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([value], { type: "text/plain;charset=utf-8" }),
-  );
-  a.download = file;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
 const narrow = matchMedia("(max-width:760px)");
 narrow.addEventListener("change", () => {
   $("#app").classList.toggle("fold", narrow.matches);
 });
 let state: State,
-  source: EventSource,
   sid = "",
   space = "default",
   view = "chat",
@@ -350,10 +115,6 @@ let state: State,
   freshness = 0,
   query = "",
   folder = ".",
-  term: Terminal,
-  socket: WebSocket,
-  fit: FitAddon,
-  resize: ResizeObserver,
   sticky = true,
   editFile: { path: string; original: string } | null = null;
 const current = (): Partial<Session> =>
@@ -368,9 +129,8 @@ const hasRun = () => current().status === "running";
 function resetDraft() {
   draft = {
     backend:
-      state.openCodeEnabled && localStorage.backend === "opencode"
-        ? "opencode"
-        : "pi",
+      state.backends.find((b) => b.enabled && b.id === localStorage.backend)
+        ?.id || "pi",
     model:
       state.models.find((x) => x.id === localStorage.model)?.id ||
       state.models[0].id,
@@ -424,24 +184,6 @@ function shortcutPlugins() {
   return state.plugins.filter(
     (p) => p.enabled && localStorage["pin:" + p.id] === "yes",
   );
-}
-function teamLabels(t: BoardItem, root: Session, ready: boolean) {
-  const member = byId("sessions", t.assignee);
-  const owner =
-    t.assignee === root.id
-      ? "主会话"
-      : member?.agentName ||
-        member?.title ||
-        (t.assignee ? "已移除的成员" : "未分配");
-  const status =
-    t.status === "done"
-      ? "已完成"
-      : t.status === "active"
-        ? "进行中"
-        : ready
-          ? "可认领"
-          : "被阻塞";
-  return { owner, status };
 }
 function teamActivity() {
   const root = byId("sessions", current().parent || sid);
@@ -728,7 +470,7 @@ function selectors() {
     (!sid ? btn("chooseSpace", spaceOf(space).name, "folder-open") : "") +
       btn(
         "backend",
-        s.backend === "opencode" ? "OpenCode" : "Pi",
+        state.backends.find((b) => b.id === s.backend)?.name || "Pi",
         "cpu",
         "",
         "",
@@ -1191,11 +933,13 @@ function renderPartial() {
   );
   scrollDown();
 }
+let historyVersion = 0;
 async function loadHistory() {
+  const version = ++historyVersion;
   const id = sid;
   if (!id) return;
   const h: History = await api("history", { id });
-  if (id !== sid) return;
+  if (version !== historyVersion || id !== sid) return;
   messages = h.messages;
   partial = h.live;
   changes = h.changes;
@@ -1270,96 +1014,55 @@ async function update(attrs: Partial<Session>, id = sid) {
     draw();
   }
 }
+let disconnect: () => void;
 function events() {
-  source?.close();
-  source = new EventSource("/api/events");
-  let timeout: ReturnType<typeof setTimeout>, raf: number;
-  const sync = () => {
-    clearTimeout(timeout);
-    timeout = setTimeout(guard(refresh), 65);
-  };
-  for (const ev of [
-    "sessions",
-    "refresh",
-    "tasks",
-    "approval",
-    "queued",
-    "jobs",
-    "warning",
-    "delta",
-    "tool",
-    "message",
-    "finished",
-  ])
-    source.addEventListener(
-      ev,
-      guard(async (e) => {
-        const data = JSON.parse((e as MessageEvent).data);
-        if (["sessions", "refresh", "tasks", "approval"].includes(ev)) {
-          sync();
-          return;
-        }
-        if (ev === "jobs") {
-          const previous = state.jobCounts?.[sid];
-          state.jobCounts = data.counts || {};
-          if (
-            JSON.stringify(previous) !== JSON.stringify(state.jobCounts[sid])
-          ) {
-            selectors();
-            draw();
-          }
-          if (
-            tab === "jobs" &&
-            space === data.space &&
-            (data.sid || "") === jobsOwner()
-          )
-            await renderJobs();
-          return;
-        }
-        if (ev === "warning") {
-          toast(data.message);
-          return;
-        }
-        if (data.sid !== sid) return;
-        if (ev === "delta") {
-          partial[data.key as keyof Live] =
-            (partial[data.key as keyof Live] || "") + data.chunk;
-          if (!raf)
-            raf = requestAnimationFrame(() => {
-              raf = null;
-              renderPartial();
-            });
-        }
-        if (ev === "tool") {
-          partial.tool = "执行 " + data.name;
-          renderRun();
-        }
-        if (ev === "message") {
-          if (data.message.role === "user") queue.shift();
-          if (data.message.role === "assistant") partial = {};
-          messages.push(data.message);
-          renderThread();
-          renderRun();
-        }
-        if (ev === "queued") {
-          queue.push(data.text);
-          renderRun();
-        }
-        if (ev === "finished") {
-          queue = [];
-          await loadHistory();
-          if (tab === "changes") await panel(tab);
-        }
-      }),
-    );
-  source.onerror = () => ($("#connection").textContent = "正在重连");
-  source.onopen = guard(async () => {
-    $("#connection").textContent = "";
-    await refresh();
-    await loadHistory();
+  disconnect?.();
+  disconnect = subscribe({
+    refresh,
+    error: toast,
+    connection: (message) => ($("#connection").textContent = message),
+    session: () => sid,
+    loadHistory,
+    partial: renderPartial,
+    async jobs(data) {
+      const previous = state.jobCounts?.[sid];
+      state.jobCounts = data.counts || {};
+      if (JSON.stringify(previous) !== JSON.stringify(state.jobCounts[sid])) {
+        selectors();
+        draw();
+      }
+      if (
+        tab === "jobs" &&
+        space === data.space &&
+        (data.sid || "") === jobsOwner()
+      )
+        await renderJobs();
+    },
+    delta(data) {
+      partial[data.key] = (partial[data.key] || "") + data.chunk;
+    },
+    tool(data) {
+      partial.tool = "执行 " + data.name;
+      renderRun();
+    },
+    message(data) {
+      if (data.message.role === "user") queue.shift();
+      if (data.message.role === "assistant") partial = {};
+      messages.push(data.message);
+      renderThread();
+      renderRun();
+    },
+    queued(data) {
+      queue.push(data.text);
+      renderRun();
+    },
+    async finished(data) {
+      queue = [];
+      await loadHistory();
+      if (data.sid === sid && tab === "changes") await panel(tab);
+    },
   });
 }
-import { catalog, profiles, validProfile } from "../shared/catalog.ts";
 const types = {
   mcp: "MCP 服务",
   prompt: "全局指令",
@@ -1573,9 +1276,9 @@ function renderPage() {
         entry(
           "cpu",
           "执行后端",
-          state.openCodeEnabled
-            ? "Pi 和 OpenCode 可选 · 在输入框上方切换"
-            : "Pi 可用 · OpenCode 尚未配置",
+          state.backends
+            .map((b) => b.name + (b.enabled ? " 可用" : " 尚未配置"))
+            .join(" · "),
           btn("backendHelp", "接入说明", "info", "", "outline"),
         ) +
         state.models
@@ -1756,126 +1459,6 @@ function renderPage() {
 function filterTasks() {
   for (const el of document.querySelectorAll<HTMLElement>("#page .entry"))
     el.hidden = !el.textContent.toLowerCase().includes(query.toLowerCase());
-}
-function taskDialog(id: string) {
-  const t: Partial<State["tasks"][number]> = byId("tasks", id) || {};
-  const fields =
-    field("名称", "name", t.name, "text", "required") +
-    field("提示词", "prompt", t.prompt, "area", "required") +
-    select("工作区", "space", state.spaces, t.space || space) +
-    select(
-      "投递到",
-      "target",
-      [
-        { id: "new", name: "每次新建会话" },
-        { id: "new_once", name: "首次新建，之后复用" },
-        { id: "this_session", name: "已有会话" },
-      ],
-      t.target || "new",
-    ) +
-    select("目标会话 · 沿用该会话的后端和模型", "targetSession", [], "") +
-    select(
-      "执行后端",
-      "backend",
-      [
-        { id: "pi", name: "Pi" },
-        ...(state.openCodeEnabled || t.backend === "opencode"
-          ? [{ id: "opencode", name: "OpenCode" }]
-          : []),
-      ],
-      id ? t.backend || "pi" : current().backend || "pi",
-    ) +
-    select("模型", "model", state.models, t.model || current().model) +
-    select(
-      "运行方式",
-      "kind",
-      [
-        { id: "interval", name: "按分钟重复" },
-        { id: "cron", name: "Cron 表达式" },
-        { id: "rrule", name: "日历规则 · RRULE" },
-        { id: "once", name: "仅一次" },
-      ],
-      t.rrule ? "rrule" : t.cron ? "cron" : t.at ? "once" : "interval",
-    ) +
-    field("间隔（分钟）", "interval", t.interval || 60, "number", 'min="1"') +
-    field("五段 Cron", "cron", t.cron || "0 9 * * 1-5") +
-    field("Cron 时区", "zone", t.zone || "Asia/Shanghai") +
-    field(
-      "DTSTART 和 RRULE · 每行一项",
-      "rrule",
-      t.rrule ||
-        "DTSTART;TZID=Asia/Shanghai:20250101T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-      "area",
-    ) +
-    '<p class="sub">自动化运行时，写入和命令需确认。已有会话会带入原对话上下文。</p>' +
-    field(
-      "本地时间",
-      "at",
-      t.at
-        ? new Date(t.at - new Date(t.at).getTimezoneOffset() * 60000)
-            .toISOString()
-            .slice(0, 16)
-        : "",
-      "datetime-local",
-    );
-  dialog(id ? "编辑自动化任务" : "新建自动化任务", fields, async (a) => {
-    await api("task", {
-      id,
-      name: a.name,
-      prompt: a.prompt,
-      model: a.model,
-      backend: a.backend,
-      space: a.space,
-      cron: a.kind === "cron" ? a.cron : "",
-      zone: a.zone,
-      rrule: a.kind === "rrule" ? a.rrule : "",
-      target: a.target,
-      targetSession: a.target === "this_session" ? a.targetSession : undefined,
-      state: t.state === "paused" ? "paused" : "on",
-      at: a.kind === "once" ? new Date(a.at).getTime() : 0,
-      interval: a.kind === "interval" ? a.interval : 0,
-    });
-    taskFilter = t.state === "paused" ? "paused" : "on";
-    await refresh();
-  });
-  const kind = $("[name=kind]");
-  kind.onchange = () => {
-    $("[name=zone]").parentElement.hidden = kind.value !== "cron";
-    for (const key of ["interval", "cron", "at", "rrule"])
-      $("[name=" + key + "]").parentElement.hidden =
-        kind.value !== (key === "at" ? "once" : key);
-  };
-  kind.dispatchEvent(new Event("change"));
-  const target = $("[name=target]"),
-    dest = $("[name=targetSession]"),
-    workspace = $("[name=space]");
-  const syncDest = () => {
-    const items = state.sessions.filter(
-      (s) => s.space === workspace.value && !s.archived && !s.parent,
-    );
-    const selected = dest.value || t.targetSession || sid;
-    html(
-      dest,
-      items
-        .map(
-          (s) =>
-            '<option value="' +
-            esc(s.id) +
-            '" ' +
-            (s.id === selected ? "selected" : "") +
-            ">" +
-            esc(s.title) +
-            "</option>",
-        )
-        .join("") || '<option value="">请先创建主会话</option>',
-    );
-    dest.parentElement.hidden = target.value !== "this_session";
-    dest.required = target.value === "this_session";
-    $("[name=model]").parentElement.hidden = target.value === "this_session";
-    $("[name=backend]").parentElement.hidden = target.value === "this_session";
-  };
-  workspace.onchange = target.onchange = syncDest;
-  syncDest();
 }
 function runtimeCommands() {
   const session = current();
@@ -2204,122 +1787,6 @@ async function openFile(path: string) {
     $("#doc").append(frame);
   } else if (!image) $("#doc").append(office(result.data, ext));
   draw();
-}
-let terminalEpoch = 0;
-function detachTerminal() {
-  ++terminalEpoch;
-  const old = socket;
-  socket = null;
-  old?.close();
-  resize?.disconnect();
-  term?.dispose();
-  term = null;
-  html("#term", "");
-}
-async function terminal(op = "", id = "", extra: Record<string, string> = {}) {
-  detachTerminal();
-  const epoch = terminalEpoch;
-  const key = "terminal:" + space;
-  const data: {
-    selected: string;
-    rows: { name: string; id: string }[];
-    shells: string[];
-  } = await api("terminals", { space, op, id, ...extra });
-  if (tab !== "terminal" || epoch !== terminalEpoch) return;
-  if (!data.rows.length && !op) return terminal("create");
-  const item =
-    data.rows.find((x) => x.id === (data.selected || sessionStorage[key])) ||
-    data.rows[0];
-  sessionStorage[key] = item?.id || "";
-  html(
-    "#term",
-    '<div id="termBar">' +
-      (item
-        ? '<select id="termSelect" aria-label="切换终端">' +
-          data.rows
-            .map(
-              (r) =>
-                '<option value="' +
-                esc(r.id) +
-                '" ' +
-                (r === item ? "selected" : "") +
-                ">" +
-                esc(r.name) +
-                "</option>",
-            )
-            .join("") +
-          "</select>"
-        : "") +
-      '<select id="shellSelect" aria-label="选择 Shell">' +
-      data.shells
-        .map((shell) => "<option>" + esc(shell) + "</option>")
-        .join("") +
-      "</select>" +
-      btn("newTerminal", "", "plus", "", "", "新建终端") +
-      (item
-        ? btn("renameTerminal", "", "pencil", item.id, "", "重命名") +
-          btn("reconnectTerminal", "", "refresh-cw", "", "", "重新连接") +
-          btn("endTerminal", "", "trash-2", item.id, "", "结束终端")
-        : "") +
-      '</div><div id="termStatus"></div><div id="screen"></div>',
-  );
-  draw();
-  if (!item) {
-    $("#termStatus").textContent = "终端已结束，点击 + 新建终端";
-    return;
-  }
-  $("#termSelect").onchange = guard(async (e) => {
-    sessionStorage[key] = (e.target as HTMLSelectElement).value;
-    await terminal();
-  });
-  term = new Terminal({
-    fontSize: 13,
-    fontFamily: "Consolas, monospace",
-    cursorBlink: true,
-    theme: { background: "#17191e" },
-  });
-  fit = new FitAddon();
-  term.loadAddon(fit);
-  term.open($("#screen"));
-  const ws = (socket = new WebSocket(
-    (location.protocol === "https:" ? "wss:" : "ws:") +
-      "//" +
-      location.host +
-      "/terminal?space=" +
-      encodeURIComponent(space) +
-      "&id=" +
-      item.id,
-  ));
-  const send = (value: object) => {
-    if (ws.readyState === 1) ws.send(JSON.stringify(value));
-  };
-  term.onData((data) => send({ data }));
-  term.onResize(({ cols, rows }) => send({ cols, rows }));
-  ws.onmessage = (e) => {
-    if (ws !== socket) return;
-    const msg = JSON.parse(e.data);
-    if ("control" in msg) {
-      term.options.disableStdin = !msg.control;
-      html(
-        "#termStatus",
-        msg.control ? "" : "此页面当前只读 " + btn("takeTerminal", "接管输入"),
-      );
-      fit.fit();
-      if (msg.control) {
-        send({ cols: term.cols, rows: term.rows });
-        term.focus();
-      }
-    }
-    if (msg.data) term.write(msg.data);
-  };
-  ws.onclose = () => {
-    if (ws === socket)
-      html("#termStatus", "终端已断开 " + btn("reconnectTerminal", "重新连接"));
-  };
-  resize = new ResizeObserver(() => {
-    if (ws === socket && tab === "terminal") fit.fit();
-  });
-  resize.observe($("#screen"));
 }
 let jobsVersion = 0;
 let unboundJobs = false;
@@ -2805,265 +2272,6 @@ function exportChat(id: string) {
     ),
   );
 }
-let boardFilter = "all";
-let boardMarkup = "";
-function renderBoard() {
-  const list = $("#teamRows");
-  if (!list || !modal.open) return;
-  const root = byId("sessions", sid);
-  if (!root?.team || root.id !== list.dataset.root) {
-    modal.close();
-    return;
-  }
-  const board = boardItems(root).filter((t) => t.status !== "deleted");
-  const { byId: tasks, inspect } = inspectBoard(board);
-  const name = (id: string) => tasks.get(id)?.title ?? id;
-  const rows = board.map((t) => ({ t, ...inspect(t) }));
-  const choices = [
-    ["all", "全部", rows],
-    ["ready", "可认领", rows.filter((r) => r.ready)],
-    [
-      "waiting",
-      "被阻塞",
-      rows.filter((r) => r.waiting.length && r.t.status === "pending"),
-    ],
-    ["active", "进行中", rows.filter((r) => r.t.status === "active")],
-    ["done", "已完成", rows.filter((r) => r.t.status === "done")],
-  ] as const;
-  const filters = row(
-    ...choices.map(([id, label, matches]) =>
-      btn(
-        "teamFilter",
-        label + " " + matches.length,
-        "",
-        id,
-        boardFilter === id ? "selected" : "",
-      ),
-    ),
-  );
-  const cards = (choices.find(([k]) => k === boardFilter)?.[2] ?? rows)
-    .map(({ t, ready, waiting, conflicts }) => {
-      const key = t.id + "/" + t.revision;
-      const { owner, status } = teamLabels(t, root, ready);
-      const buttons = [];
-      if (ready && (!t.assignee || t.assignee === root.id))
-        buttons.push(btn("board-claim", "认领", "", key, "outline"));
-      if (t.status === "active")
-        buttons.push(
-          btn("board-complete", "完成", "check", key, "outline"),
-          btn("board-release", "释放", "", key),
-        );
-      if (t.status === "done")
-        buttons.push(btn("board-reopen", "重开", "", key));
-      else if (!waiting.length || t.assignee)
-        buttons.push(
-          btn("board-reassign", t.assignee ? "改派" : "指派", "", key),
-        );
-      buttons.push(
-        btn("boardItem", "编辑", "", key),
-        btn("board-delete", "", "trash-2", key, "", "删除任务"),
-      );
-      return (
-        '<article class="teamCard" data-task="' +
-        esc(t.id) +
-        '"><div class="row wrap"><span class="taskBadge ' +
-        (ready ? "ready" : t.status) +
-        '">' +
-        status +
-        '</span><strong class="grow">' +
-        esc(t.title) +
-        "</strong><small>v" +
-        t.revision +
-        "</small></div>" +
-        "<p>" +
-        esc(owner) +
-        (t.writeScopes.length ? " · " + esc(t.writeScopes.join("、")) : "") +
-        "</p>" +
-        (t.description && t.description !== t.title
-          ? '<p class="teamDetail">' + esc(t.description) + "</p>"
-          : "") +
-        (t.blockedBy.length
-          ? "<p>前置已完成 " +
-            (t.blockedBy.length - waiting.length) +
-            " / " +
-            t.blockedBy.length +
-            (waiting.length
-              ? " · 等待 " + esc(waiting.map(name).join("、"))
-              : "") +
-            "</p>"
-          : "") +
-        (conflicts.length
-          ? '<p class="danger">与「' +
-            esc(conflicts.map((c) => c.title).join("」「")) +
-            "」的写入范围重叠</p>"
-          : "") +
-        row(...buttons) +
-        "</article>"
-      );
-    })
-    .join("");
-  const output =
-    filters +
-    (cards ||
-      '<p class="teamHint">' +
-        (board.length
-          ? "此筛选下没有任务。"
-          : "添加任务，勾选需要先完成的工作，再由主会话或成员认领。") +
-        "</p>");
-  if (output !== boardMarkup) {
-    boardMarkup = output;
-    html(list, output);
-    draw();
-  }
-}
-
-function showBoard() {
-  boardMarkup = "";
-  dialog(
-    "共享任务板",
-    row(
-      btn("boardItem", "添加任务", "plus", "", "primary"),
-      btn("child", "新增成员", "user-plus"),
-      btn("toggleTeam", "关闭团队协作"),
-    ) +
-      '<p class="teamHint">指派后需另行通知成员。写入范围用于提示冲突。</p><div id="teamRows" data-root="' +
-      esc(sid) +
-      '"></div>',
-  );
-  renderBoard();
-}
-
-async function boardAction(act: string, key: string) {
-  const root = byId("sessions", sid);
-  if (!root?.team) throw Error("请先开启团队协作");
-  const board = boardItems(root).filter((t) => t.status !== "deleted");
-  const [id, revision] = key.split("/");
-  const item = board.find((t) => t.id === id);
-  if (id && item?.revision !== Number(revision))
-    throw Error("任务已改变，请重新打开");
-  const back = async () => {
-    await refresh();
-    if (sid === root.id && byId("sessions", sid)?.team) showBoard();
-    else modal.close();
-  };
-  if (act === "boardItem") {
-    const choices = board.filter((t) => t.id !== id);
-    const dependencies = choices
-      .map((t) =>
-        field(t.title, "dep-" + t.id, item?.blockedBy.includes(t.id), "check"),
-      )
-      .join("");
-    return dialog(
-      item ? "编辑任务 · v" + revision : "添加任务",
-      field(
-        "任务",
-        "title",
-        item?.title,
-        "text",
-        item?.title.length > 200
-          ? 'required maxlength="256"'
-          : 'required maxlength="200"',
-      ) +
-        field(
-          "说明与验收条件",
-          "description",
-          item?.description,
-          "area",
-          'maxlength="16384" placeholder="例如，核对编号并记录所在文件"',
-        ) +
-        field(
-          "写入范围，每行一个相对路径",
-          "scopes",
-          item?.writeScopes.join("\n"),
-          "area",
-          'placeholder="例如，docs 或 src/report.ts"',
-        ) +
-        (choices.length
-          ? '<fieldset class="teamDeps"><legend>前置任务 · 可多选</legend>' +
-            dependencies +
-            "</fieldset>"
-          : "") +
-        (item ? btn("boardReload", "重新读取最新版本", "refresh-cw", id) : ""),
-      async (a) => {
-        const blockedBy = choices
-          .filter((t) => a["dep-" + t.id])
-          .map((t) => t.id);
-        const writeScopes = String(a.scopes)
-          .split(/\r?\n/)
-          .map((p) => p.trim())
-          .filter(Boolean);
-        const description = String(a.description).trim() || a.title;
-        if (item)
-          await api("board", {
-            id: root.id,
-            item: {
-              id,
-              revision: item.revision,
-              title: a.title,
-              description,
-              blockedBy,
-              writeScopes,
-            },
-          });
-        else {
-          await api("team_task_create", {
-            id: root.id,
-            subject: a.title,
-            description,
-            blocked_by: blockedBy,
-            write_scopes: writeScopes,
-          });
-          boardFilter = "all";
-        }
-        await back();
-      },
-    );
-  }
-  if (!item) throw Error("任务不存在");
-  const action = act.slice("board-".length);
-  const apply = async (owner?: string) => {
-    await api("team_task_update", {
-      id: root.id,
-      task_id: id,
-      expected_revision: item.revision,
-      action,
-      owner,
-    });
-    await back();
-  };
-  if (action === "delete") {
-    return dialog(
-      "删除任务",
-      '<p class="teamDetail">将「' +
-        esc(item.title) +
-        "」移出任务板。仍有下游依赖的任务无法删除。</p>",
-      () => apply(),
-      "确认删除",
-    );
-  }
-  if (action === "reassign") {
-    const members = state.sessions
-      .filter((t) => t.parent === root.id && !t.archived)
-      .map((t) => ({ id: t.id, name: t.agentName || t.title }));
-    return dialog(
-      "指派任务",
-      select(
-        "「" + esc(item.title) + "」的负责人",
-        "owner",
-        [
-          { id: root.id, name: "主会话" },
-          ...members,
-          { id: "", name: "清除负责人，返回待处理" },
-        ],
-        item.assignee || root.id,
-      ) +
-        '<p class="teamHint">指派会将任务设为进行中。请另外发送消息给成员。</p>',
-      (a) => apply(a.owner || undefined),
-    );
-  }
-  return apply();
-}
-
 async function action(
   act: string,
   id = "",
@@ -3534,13 +2742,10 @@ async function action(
     }
     if (!current().team) await update({ team: true });
     if (!current().team) return modal.close();
-    boardFilter = "all";
-    return showBoard();
+
+    return showBoard("all");
   }
-  if (act === "teamFilter") {
-    boardFilter = id;
-    return renderBoard();
-  }
+  if (act === "teamFilter") return filterBoard(id);
   if (act === "boardReload") {
     await refresh();
     const item = boardItems(byId("sessions", sid)).find(
@@ -3593,18 +2798,18 @@ async function action(
     );
   if (act === "backend")
     return menu(el, [
-      ["setBackend", "Pi", s.backend !== "opencode" ? "check" : "cpu", "pi"],
-      state.openCodeEnabled
-        ? [
-            "setBackend",
-            "OpenCode",
-            s.backend === "opencode" ? "check" : "cpu",
-            "opencode",
-          ]
-        : ["backendHelp", "OpenCode · 如何启用", "info"],
-      ...(state.openCodeEnabled
-        ? [null, ["backendHelp", "后端说明", "info"]]
-        : []),
+      ...state.backends.map((b) =>
+        b.enabled
+          ? [
+              "setBackend",
+              b.name,
+              b.id === (s.backend || "pi") ? "check" : "cpu",
+              b.id,
+            ]
+          : ["backendHelp", b.name + " · 如何启用", "info"],
+      ),
+      null,
+      ["backendHelp", "后端说明", "info"],
     ]);
   if (act === "backendHelp")
     return dialog(
@@ -3613,8 +2818,9 @@ async function action(
     );
   if (act === "setBackend") {
     if (hasRun()) return toast("请先停止或等待本轮结束");
-    if (id !== "pi" && id !== "opencode") return;
-    await update({ backend: id });
+    const selected = state.backends.find((b) => b.id === id && b.enabled);
+    if (!selected) return;
+    await update({ backend: selected.id });
     localStorage.backend = id;
     return;
   }
@@ -3949,7 +3155,18 @@ async function action(
     taskFilter = id;
     return renderPage();
   }
-  if (act === "createTask") return taskDialog(id);
+  if (act === "createTask")
+    return taskDialog({
+      id,
+      state,
+      api,
+      session: current(),
+      space,
+      saved: async (filter) => {
+        taskFilter = filter;
+        await refresh();
+      },
+    });
   if (act === "taskLog" && byId("tasks", id).receipts?.length) {
     return dialog(
       "任务执行记录",
@@ -4211,8 +3428,7 @@ async function action(
   if (act === "endTerminal" && confirm("结束终端及其中的进程？"))
     return terminal("kill", id);
   if (act === "reconnectTerminal") return terminal();
-  if (act === "takeTerminal")
-    return socket?.send(JSON.stringify({ take: true }));
+  if (act === "takeTerminal") return takeTerminal();
   if (act === "jump") {
     if (trace) {
       trace = false;
@@ -4324,7 +3540,7 @@ promptBox.onpaste = guard(async (e) => {
     await attach(e.clipboardData.files);
   }
 });
-$("#upload").onchange = guard(async (e) => {
+$("#upload").onchange = guard(async () => {
   await attach($("#upload").files);
   $("#upload").value = "";
 });

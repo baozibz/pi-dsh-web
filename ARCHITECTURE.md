@@ -2,7 +2,7 @@
 
 [六页 PDF 图册](docs/architecture.pdf) · [中文图解手册](docs/README.md) · [与上游逐项对照](FEATURES.md) · [回到项目](README.md)
 
-工作台由一个 Node.js 服务协调。浏览器提交操作，Pi 组织模型对话，服务端把当前会话允许使用的工具交给 Pi。运行时无需安装 DeepSeek Harness。下图展示本仓库的实现，最后一张图依据 Docker 模板绘制。
+工作台由一个 Node.js 服务协调。浏览器提交操作，服务端为当前会话准备历史和可用工具，再由 Pi 或 OpenCode 调度模型。运行时无需安装 DeepSeek Harness。[模块导览](#modules)列出了常见改动入口。最后一张图依据 Docker 模板绘制。
 
 | 想解决的问题 | 先看哪张图 | 用什么判断 |
 | --- | --- | --- |
@@ -29,7 +29,57 @@
 
 图中的 Pi 是默认执行后端。输入框上方切到 **OpenCode** 后，[Engine.run](server/engine.ts) 将本轮工具和模型配置交给 [OpenCodeAgent](server/opencode.ts)。OpenCode CLI 通过 ACP 接收提示，经[本机桥接服务](server/opencode-bridge.ts)请求模型和分派工具。工作台保留原始历史、凭据、审批和后台进程。详见[从 read 请求到编号回显的时序图](OPENCODE.md#一次读取经过哪些进程)。
 
-**从代码跟一次请求。** [网页输入与事件](web/app.ts) → [HTTP 路由与认证](server/main.ts) → [Engine.run](server/engine.ts) → [createAgent](server/models.ts)。终端的另一条路径在 [process.ts](server/process.ts)。更多细节见[启动与通信](docs/README.md#map)。
+**跟一次请求。** [网页输入](web/app.ts) → [HTTP 与认证](server/main.ts) → [会话接口](server/api/sessions.ts) → [Engine.run](server/engine.ts) → [选择后端](server/backends.ts)。终端的另一条路径在 [process.ts](server/process.ts)。更多细节见[启动与通信](docs/README.md#map)。
+
+<a id="modules"></a>
+## 改功能时从哪里入手？
+
+假设你要给工作台加一种文件工具。先看 [buildTools](server/tools/index.ts) 如何决定当前会话能看到什么，再到[工作区工具](server/tools/workspace.ts)实现读取或写入。Pi 和 OpenCode 共用这份列表。若工具只在部分项目需要，可以把它做成[本地插件](docs/README.md#extensions)，由用户决定是否启用。
+
+```mermaid
+flowchart TB
+    UI["浏览器 · app.ts"] --> T["transport.ts · 请求和事件"]
+    T --> HTTP["main.ts · 登录和 HTTP"]
+    HTTP --> API["api/index.ts · 命令分派"]
+    API --> S["sessions.ts · 会话"]
+    API --> W["workspace.ts · 工作区"]
+    API --> C["settings.ts · 模型与配置"]
+    S --> E["Engine · 启动、排队、停止、收尾"]
+    A["Automation · 定时投递"] --> E
+    J["Jobs / ChildAgents · 状态通知"] --> E
+    E --> P["context.ts · 历史与系统提示"]
+    E --> Tools["tools/index.ts · 可用工具"]
+    E --> B["backends.ts · 选择后端"]
+    B --> PI["pi.ts · Pi Agent Core"]
+    B --> OC["opencode.ts · ACP 与 MCP"]
+    Tools --> Gate["Approvals · 需要确认的操作"]
+    E --> Store["Store · SQLite"]
+    E -.->|SSE| T
+```
+
+箭头表示一次操作交给谁处理。后端、工具、调度器只在同一个 Node 服务内协作。选择 OpenCode 时另行启动 CLI，执行命令、托管插件也可能新建进程。
+
+| 你想改的行为 | 代码入口 | 改动时要保留的规则 |
+| --- | --- | --- |
+| 增加一个执行后端 | [接口](server/agent.ts) · [注册表](server/backends.ts) · [后端类型](shared/types.ts) | 在 `Backend` 中加入标识，注册名称、不可用原因和工厂。适配器负责对话、停止、引导和排队。用 `record` 报告完整消息，用 `delta` 报告增量，每次模型请求只计一步。 |
+| 变更某个工具的权限 | [共同只读判断](shared/access.ts) · [协作工具](server/tools/collaboration.ts) · [插件工具](server/tools/plugins.ts) | 先筛选本轮工具。修改文件需要审批时，批准后再比对旧值。插件工具执行前需确认实例仍然有效。 |
+| 加一个业务接口 | [会话](server/api/sessions.ts) · [工作区](server/api/workspace.ts) · [设置](server/api/settings.ts) | 在对应的命令组中校验参数。重名会阻止启动。HTTP 层保留登录、设备、终端、请求大小和响应格式。 |
+| 修改流式输出或断线恢复 | [事件定义](shared/events.ts) · [订阅与清理](web/transport.ts) · [页面渲染](web/app.ts) | 服务端和浏览器共享事件名及数据类型。重连后重新获取快照和当前历史。停止监听时撤销延时刷新和未绘制的帧。 |
+| 修改自动化、看板或终端 | [任务表单](web/task-dialog.ts) · [调度](server/automation.ts) · [看板](web/team-board.ts) · [终端](web/terminal.ts) | 自动化负责触发，任务板保存分工，终端的输入权绑定浏览器连接。各模块分别管理自己的状态。 |
+
+### 为什么一次失败不会占住会话？
+
+[Engine](server/engine.ts) 维护运行中的会话。启动时先占用会话 ID，组装历史和工具后进入对话。工作流使用自己的取消控制器。结束阶段关闭排队入口、记录文件变化，最后释放会话并发送一次 `finished`。模型配置不存在也会经过收尾。服务关闭时停止新任务，取消进行中的对话，等已有执行退出后再清理 MCP 连接和插件。
+
+一次工具调用要看两处数据。原始历史由 [Store](server/store.ts) 保存。[safeHistory](server/context.ts) 给模型重建上下文时，只把一条助手消息与紧随其后的工具结果配对。如果某轮要求调用两个工具却只返回一个结果，这组不完整记录会跳过，其他轮次复用相同 ID 也不会被误配。界面仍能查看原始记录。
+
+### 怎样证明改动没有越过模块边界？
+
+运行 `npm run check` 和 `node --test test/boundaries.test.ts test/runtime.test.ts`。前者检查类型与未使用的声明，后者用真实临时 SQLite 验证失败收尾、审批取消、历史配对和变更隔离，也会检查源码依赖。完整回归用 `npm test`，OpenCode 需要向测试进程提供 `PI_OPENCODE_BIN`。
+
+- [依赖检查](test/boundaries.test.ts) 限制浏览器、服务端和共享代码之间的引用，也检查运行时循环依赖。共享代码不能反向引用服务端，即便只是类型。
+- [服务接口](server/ports.ts) 列出子会话、调度和工具需要哪些操作。它们约束 TypeScript 调用范围，运行时隔离仍依赖进程和部署权限。
+- [直接调用测试](test/runtime.test.ts) 使用 `createApi(engine)` 测业务行为。鉴权、浏览器状态和真实进程另由集成测试覆盖。
 
 <a id="sequence"></a>
 ## 02　怎样核对一次插件调用？
@@ -95,7 +145,7 @@
 
 自动化和自动唤醒都会将本轮非只读权限设为询问，原本只读的会话继续只读。该处理保留原会话的权限设置。子会话消息队列保存在内存中，服务重启后可查已保存历史，不能依靠原来的等待继续接收报告。
 
-[三种投递目标](docs/README.md#automation) · [团队任务板](docs/README.md#team) · [日历规则](server/schedule.ts) · [直属子会话](server/agents.ts) · [共享任务](server/team.ts)
+[三种投递目标](docs/README.md#automation) · [团队任务板](docs/README.md#team) · [日历规则](server/schedule.ts) · [投递与回执](server/automation.ts) · [直属子会话](server/agents.ts) · [共享任务](server/team.ts)
 
 <a id="storage"></a>
 ## 06　刷新、重启和迁移分别保留什么？

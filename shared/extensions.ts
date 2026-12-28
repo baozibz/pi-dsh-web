@@ -1,3 +1,4 @@
+import { isReadOnly } from "./access.ts";
 import type { Profile } from "./catalog.ts";
 import type { Session } from "./types.ts";
 
@@ -57,12 +58,7 @@ export interface ExtensionContext {
 }
 
 export function hasExtensionAccess(s: Partial<Session>) {
-  return (
-    !s.parent &&
-    s.mode !== "plan" &&
-    s.permission !== "read" &&
-    !["chat", "minimal"].includes(s.profile)
-  );
+  return !isReadOnly(s) && !["chat", "minimal"].includes(s.profile);
 }
 export function appliesTo(p: ExtensionSetting, profile: Profile = "standard") {
   return p.enabled && p.profiles.includes(profile);

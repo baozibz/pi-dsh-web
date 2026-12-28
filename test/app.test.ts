@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { launch } from "./harness.ts";
 import type { Task } from "../shared/types.ts";
-import { nextTime } from "../server/engine.ts";
+import { nextTime } from "../server/schedule.ts";
 import { Store } from "../server/store.ts";
 
 async function setup(
@@ -1309,3 +1309,38 @@ test("automatic due delivery waits for busy session and enforces ask even on a f
     "full",
   );
 });
+
+for (const backend of ["pi", "opencode"] as const)
+  test(
+    (backend === "pi" ? "Pi" : "OpenCode") +
+      " enforces a single model step without losing its tool result",
+    { skip: backend === "opencode" && !oc },
+    async (t) => {
+      const { api, id, wait, calls } = await setup(
+        t,
+        backend === "pi" ? {} : { PI_OPENCODE_BIN: oc },
+      );
+      await api("settings", { steps: 1 });
+      await api("update", { id, backend });
+      await api("prompt", { id, text: "readZero" });
+      const h: import("../shared/types.ts").History = await wait(id);
+      assert.equal(h.session.status, "error");
+      assert.match(h.session.error, /最大步骤数/);
+      assert.equal(h.session.steps, 1);
+      assert.equal(calls.length, 1);
+      assert.equal(
+        h.messages.filter(
+          (m) => m.role === "toolResult" && m.toolName === "read",
+        ).length,
+        1,
+      );
+      await api("prompt", { id, text: "next round" });
+      const next = await wait(id);
+      assert.equal(next.session.status, "done", next.session.error);
+      assert.equal(calls.length, 2);
+      assert.equal(
+        calls[1].messages.filter((m) => m.role === "tool").length,
+        1,
+      );
+    },
+  );

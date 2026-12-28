@@ -1,4 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+export const str = { type: "string" } as const;
+export const flag = { type: "boolean" } as const;
 export function tool(
   name: string,
   description: string,

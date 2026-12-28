@@ -201,7 +201,7 @@ function overview() {
   return sheet(
     "01",
     "系统架构",
-    "浏览器、Pi 和模型怎样协作？",
+    "浏览器、执行后端和模型怎样协作？",
     "箭头表示请求或数据的方向。模型提出工具请求后，工作台根据会话权限决定能否执行。",
     [
       rect(455, 167, 382, 606, "#f7fafd", line, 20),
@@ -213,7 +213,7 @@ function overview() {
         270,
         "blue",
         "浏览器",
-        "web/app.ts",
+        "app.ts · transport.ts",
         "会话与审批",
         "文件与任务面板",
         "终端与快捷指令",
@@ -225,7 +225,7 @@ function overview() {
         116,
         "blue",
         "HTTP 路由与事件",
-        "server/main.ts",
+        "main.ts · api/index.ts",
         "校验登录，分派操作",
       ),
       card(
@@ -234,8 +234,8 @@ function overview() {
         340,
         122,
         "teal",
-        "Engine 与 Pi Agent",
-        "engine.ts · models.ts",
+        "Pi 或 OpenCode",
+        "engine.ts · backends.ts",
         "拼装上下文，推进对话",
       ),
       card(
@@ -245,7 +245,7 @@ function overview() {
         116,
         "purple",
         "本轮工具表",
-        "builtins.ts · extensions.ts",
+        "tools/index.ts · approvals.ts",
         "选择工具并检查审批",
       ),
       card(
@@ -308,7 +308,7 @@ function overview() {
       arrow("M819 447H960V320H989", "slate"),
       label(889, 398, "消息落库", "slate", 120),
     ],
-    "web/app.ts     ·     server/main.ts     ·     server/engine.ts     ·     server/models.ts     ·     server/store.ts",
+    "web/app.ts     ·     server/api/index.ts     ·     server/engine.ts     ·     server/backends.ts     ·     server/store.ts",
   );
 }
 
@@ -393,7 +393,7 @@ function sequence() {
         "展开工具消息核对参数与结果。收到 accepted 只表示工作台接受了请求，最终状态还要查看会话记录。",
       ),
     ],
-    "server/main.ts     ·     server/engine.ts     ·     server/extensions.ts     ·     server/extension-worker.ts",
+    "server/api/sessions.ts     ·     server/approvals.ts     ·     server/extensions.ts     ·     server/extension-worker.ts",
   );
 }
 function reload() {
@@ -701,7 +701,7 @@ function delegation() {
         "前置任务、负责人和版本写在根会话中。仅分配卡片不会启动子会话，需要另行委派或发消息。",
       ),
     ],
-    "server/main.ts     ·     server/engine.ts     ·     server/schedule.ts     ·     server/agents.ts     ·     server/team.ts",
+    "server/automation.ts     ·     server/engine.ts     ·     server/schedule.ts     ·     server/agents.ts     ·     server/team.ts",
   );
 }
 function storage() {

@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import type { UserMessage, ImageContent } from "@earendil-works/pi-ai";
-import { TurnBridge, type OpenCodeOptions } from "./opencode-bridge.ts";
+import { TurnBridge } from "./opencode-bridge.ts";
 import { check, textOf } from "./store.ts";
-import type { Backend } from "../shared/types.ts";
+import type { AgentInput, BackendAdapter } from "./agent.ts";
 
 function binary() {
   const file = process.env.PI_OPENCODE_BIN?.trim();
@@ -22,16 +22,22 @@ function binary() {
     return;
   }
 }
-export const openCodeEnabled = () => !!binary();
-export function backend(value: unknown): Backend {
-  if (value === undefined || value === "pi") return "pi";
-  check(value === "opencode", "未知执行后端");
-  check(
-    binary(),
-    "OpenCode 未配置，请在服务端设置 PI_OPENCODE_BIN 为可执行文件的绝对路径",
-  );
-  return "opencode";
-}
+export const openCode: BackendAdapter = {
+  name: "OpenCode",
+  unavailable: () =>
+    binary()
+      ? undefined
+      : "OpenCode 未配置，请在服务端设置 PI_OPENCODE_BIN 为可执行文件的绝对路径",
+  create(input) {
+    return new OpenCodeAgent({
+      ...input,
+      record(message) {
+        input.history.push(message);
+        input.record(message);
+      },
+    });
+  },
+};
 function environment(
   root: string,
   url: string,
@@ -99,7 +105,7 @@ function environment(
   };
 }
 async function runACP(
-  options: OpenCodeOptions,
+  options: AgentInput,
   steering: UserMessage[],
   message: string,
   outer: AbortSignal,
@@ -259,12 +265,12 @@ async function runACP(
       });
   }
 }
-export class OpenCodeAgent {
+class OpenCodeAgent {
   private controller = new AbortController();
-  private options: OpenCodeOptions;
+  private options: AgentInput;
   private next: UserMessage[] = [];
   private steering: UserMessage[] = [];
-  constructor(options: OpenCodeOptions) {
+  constructor(options: AgentInput) {
     this.options = options;
   }
   abort() {

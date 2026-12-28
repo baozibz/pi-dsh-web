@@ -291,4 +291,7 @@ export class Mcp {
     for (const key of this.connections.keys())
       if (key.startsWith(id + "@")) this.close(key);
   }
+  shutdown() {
+    for (const key of this.connections.keys()) this.close(key);
+  }
 }

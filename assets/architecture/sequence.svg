@@ -30,6 +30,6 @@
 <path d="M471 698H148" fill="none" stroke="#1559af" stroke-width="2.4" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#arrow-blue)"/><text x="309" y="687" fill="#1559af" text-anchor="middle" font-size="19" font-weight="600" data-width="316">⑥  SSE 增量与完整消息</text>
 <rect x="46" y="715" width="1188" height="83" rx="12" fill="#eef5ff" stroke="none" stroke-width="1.6"/><rect x="46" y="715" width="6" height="83" rx="3" fill="#1559af" stroke="none" stroke-width="1.6"/><text x="70" y="748" fill="#1559af" text-anchor="start" font-size="21" font-weight="700" data-width="1143">如何判断执行成功？</text><text x="70" y="780" fill="#324f65" text-anchor="start" font-size="19" font-weight="400" data-width="1143">展开工具消息核对参数与结果。收到 accepted 只表示工作台接受了请求，最终状态还要查看会话记录。</text>
 <path d="M46 806H1234" fill="none" stroke="#cfdee6" stroke-width="2.4" stroke-linejoin="round" />
-<text x="46" y="850" fill="#536e80" text-anchor="start" font-size="18" font-weight="500" data-width="1020">server/main.ts     ·     server/engine.ts     ·     server/extensions.ts     ·     server/extension-worker.ts</text>
+<text x="46" y="850" fill="#536e80" text-anchor="start" font-size="18" font-weight="500" data-width="1020">server/api/sessions.ts     ·     server/approvals.ts     ·     server/extensions.ts     ·     server/extension-worker.ts</text>
 <text x="1234" y="850" fill="#536e80" text-anchor="end" font-size="18" font-weight="700">02   /   06</text>
 </g></svg>

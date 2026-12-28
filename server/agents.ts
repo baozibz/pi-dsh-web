@@ -1,4 +1,4 @@
-import type { Engine } from "./engine.ts";
+import type { ChildHost } from "./ports.ts";
 import type { Session } from "../shared/types.ts";
 import { check, required, textOf, uuid } from "./store.ts";
 
@@ -15,8 +15,8 @@ export class ChildAgents {
   private mail = new Map<string, Report[]>();
   private listeners = new Map<string, Set<() => void>>();
   private tracked = new Set<string>();
-  private host: Engine;
-  constructor(host: Engine) {
+  private host: ChildHost;
+  constructor(host: ChildHost) {
     this.host = host;
   }
 
@@ -29,7 +29,7 @@ export class ChildAgents {
     const parent = session.parent ? this.host.session(session.parent) : session;
     const children = this.children(parent);
     return {
-      running: children.filter((c) => this.host.active.has(c.id)).length,
+      running: children.filter((c) => this.host.isRunning(c.id)).length,
       limit: 6,
       agents: [parent, ...children].map((c) => ({
         id: c.id,
@@ -101,7 +101,7 @@ export class ChildAgents {
         (c) => c.id === target || c.agentName === target,
       );
       check(child && !child.archived, "找不到当前会话的直属子会话");
-      if (this.host.active.has(child.id)) {
+      if (this.host.isRunning(child.id)) {
         check(this.tracked.has(child.id), "该子会话由其他操作启动");
         await this.host.run(child.id, { text, steer: true });
       } else {

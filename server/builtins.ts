@@ -1,16 +1,14 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import type { Engine } from "./engine.ts";
+import type { BuiltinHost } from "./ports.ts";
 import type { Session, Settings } from "../shared/types.ts";
 import type { ExtensionSpec } from "../shared/extensions.ts";
 import type { Profile } from "../shared/catalog.ts";
 import { check, required, uuid, find, read, textOf } from "./store.ts";
-import { tool } from "./tool.ts";
+import { tool, str, flag } from "./tool.ts";
 
-const str = { type: "string" },
-  flag = { type: "boolean" };
 interface Builtin extends ExtensionSpec {
   create(
-    engine: Engine,
+    engine: BuiltinHost,
     s: Session,
     root: string,
   ): AgentTool[] | Promise<AgentTool[]>;
@@ -36,14 +34,14 @@ function define(
 }
 
 async function approve(
-  engine: Engine,
+  engine: BuiltinHost,
   id: string,
   s: Session,
   kind: string,
   detail: string,
   signal: AbortSignal,
 ) {
-  await engine.ask(s, kind, detail, signal);
+  await engine.approvals.ask(s, kind, detail, signal);
   signal?.throwIfAborted();
   check(engine.extensions.allowed(id, s), "该工具组已停用");
 }
@@ -208,11 +206,10 @@ export const builtins = [
               "任务已变更，请重新确认",
             );
             if (a.action === "delete") {
-              db.del("tasks", old.id);
-              engine.emit("tasks", {});
+              engine.automation.remove(old.id);
               return { deleted: old.id };
             }
-            return engine.saveTask({
+            return engine.automation.save({
               ...old,
               ...a,
               name: a.title || a.name || old.name,
@@ -260,7 +257,7 @@ export const builtins = [
               signal,
             );
             signal?.throwIfAborted();
-            return engine.saveTask({
+            return engine.automation.save({
               ...a,
               id: undefined,
               name: a.title || a.name,

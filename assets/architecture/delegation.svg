@@ -25,6 +25,6 @@
 <rect x="691" y="539" width="516" height="101" rx="16" fill="#e8f8f4" stroke="#92d2c3" stroke-width="1.6"/><text x="949" y="577.5" fill="#006b61" text-anchor="middle" font-size="24" font-weight="700" data-width="494">报告进入主会话的消息队列</text><text x="949" y="614.5" fill="#324f65" text-anchor="middle" font-size="20" font-weight="400" data-width="492">wait_agent 取回，或在条件满足时唤醒主会话</text>
 <rect x="48" y="690" width="1184" height="92" rx="12" fill="#fff5e4" stroke="none" stroke-width="1.6"/><rect x="48" y="690" width="6" height="92" rx="3" fill="#925018" stroke="none" stroke-width="1.6"/><text x="72" y="723" fill="#925018" text-anchor="start" font-size="21" font-weight="700" data-width="1139">共享任务板只记录协作状态</text><text x="72" y="755" fill="#324f65" text-anchor="start" font-size="19" font-weight="400" data-width="1139">前置任务、负责人和版本写在根会话中。仅分配卡片不会启动子会话，需要另行委派或发消息。</text>
 <path d="M46 806H1234" fill="none" stroke="#cfdee6" stroke-width="2.4" stroke-linejoin="round" />
-<text x="46" y="850" fill="#536e80" text-anchor="start" font-size="18" font-weight="500" data-width="1020">server/main.ts     ·     server/engine.ts     ·     server/schedule.ts     ·     server/agents.ts     ·     server/team.ts</text>
+<text x="46" y="850" fill="#536e80" text-anchor="start" font-size="18" font-weight="500" data-width="1020">server/automation.ts     ·     server/engine.ts     ·     server/schedule.ts     ·     server/agents.ts     ·     server/team.ts</text>
 <text x="1234" y="850" fill="#536e80" text-anchor="end" font-size="18" font-weight="700">05   /   06</text>
 </g></svg>

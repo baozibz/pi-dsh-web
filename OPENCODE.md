@@ -63,7 +63,7 @@ sequenceDiagram
     H-->>UI: finished
 ```
 
-- [Engine.run](server/engine.ts) 先读取会话的历史、摘要、预设、目标、工作区规则和可用工具。Pi 分支交给 Agent Core，OpenCode 分支创建 [OpenCodeAgent](server/opencode.ts)。后台状态通知、子会话和自动化任务也从同一个运行入口进入。
+- [Engine.run](server/engine.ts) 先读取会话的历史、摘要、预设、目标、工作区规则和可用工具。[后端注册表](server/backends.ts)按会话选择适配器。[Pi 适配器](server/pi.ts)调用 Agent Core，OpenCode 分支创建 [OpenCodeAgent](server/opencode.ts)。后台状态通知、子会话和自动化任务也从同一个运行入口进入。
 - [ACP 进程](server/opencode.ts) 使用临时目录启动 `opencode acp --pure`，通过标准输入输出交换 JSON-RPC 消息。每次提示独立创建一个 ACP 会话。跨轮记忆由工作台 SQLite 保存，不导入本机的 OpenCode 历史、插件与登录。
 - [本机桥接服务](server/opencode-bridge.ts) 只在本轮监听 `127.0.0.1` 的随机端口。模型接口和 MCP 工具接口都检查临时令牌。OpenCode 负责发起模型步骤、分派 MCP 工具、接收结果和决定继续或结束。工作台使用自己保存的原始对话组装模型请求，保留工具调用 ID、图片和模型专有内容。OpenCode 生成的系统提示和重写后的消息不会覆盖这些记录。
 - [模型适配器](server/models.ts) 按工作台配置调用 Codex 或兼容端点。模型登录、接口密钥和网页启动令牌不通过环境变量传给 CLI。CLI 仍会处理本轮输入、模型输出和工具结果，应视为受信任的本机程序。临时目录和工具过滤无法隔离恶意程序。

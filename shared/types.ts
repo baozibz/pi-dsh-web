@@ -45,8 +45,12 @@ export interface BoardItem extends TaskIdentity {
   blockedBy: string[];
   writeScopes: string[];
 }
+export interface WorkspaceDelta {
+  path: string;
+  status: "added" | "modified" | "deleted" | "clean";
+}
 export interface Session extends Options {
-  gitChanges?: import("../server/worktree.ts").Delta[];
+  gitChanges?: WorkspaceDelta[];
   board?: (BoardItem | LegacyBoardItem)[];
   team?: boolean;
   goalPaused?: boolean;
@@ -172,7 +176,13 @@ export interface Approval {
   kind: string;
   detail: string;
 }
+export interface BackendInfo {
+  id: Backend;
+  name: string;
+  enabled: boolean;
+}
 export interface State {
+  backends: BackendInfo[];
   openCodeEnabled: boolean;
   jobCounts: Record<string, { running: number; total: number }>;
   models: (Omit<ModelConfig, "key"> & { secured: boolean })[];

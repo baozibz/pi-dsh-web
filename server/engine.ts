@@ -1,93 +1,61 @@
-import { OpenCodeAgent, backend } from "./opencode.ts";
-import { Extensions } from "./extensions.ts";
-import { builtins } from "./builtins.ts";
-import { tool } from "./tool.ts";
-import { catalog, validProfile } from "../shared/catalog.ts";
-import type { Agent, AgentTool } from "@earendil-works/pi-agent-core";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
-import type { Store } from "./store.ts";
-import type {
-  Session,
-  Task,
-  ModelConfig,
-  Prompt,
-  StepResult,
-  Live,
-  Approval,
-  Settings,
-} from "../shared/types.ts";
-interface Running extends Live {
-  cancel?: boolean;
-  error?: string;
-  workflow?: boolean;
-  agent?: Pick<Agent, "abort"> & Partial<Pick<Agent, "steer" | "followUp">>;
-}
-import { existsSync } from "node:fs";
-import { nextTime, repeat } from "./schedule.ts";
-export { nextTime } from "./schedule.ts";
-import { createAgent, complete } from "./models.ts";
-import {
-  uuid,
-  check,
-  required,
-  textOf,
-  read,
-  secure,
-  find,
-  change,
-  applyChange,
-} from "./store.ts";
+import type { Session, StepResult, Live, Prompt } from "../shared/types.ts";
+import type { Emit } from "../shared/events.ts";
+import type { SessionAgent } from "./agent.ts";
+import type { RunSource } from "./ports.ts";
+import { isReadOnly } from "../shared/access.ts";
+import { validProfile } from "../shared/catalog.ts";
+import { backend, resolveBackend } from "./backends.ts";
+import { prepareContext, safeHistory } from "./context.ts";
+import { complete } from "./models.ts";
+import { buildTools } from "./tools/index.ts";
+import { Store, check, uuid, required, textOf } from "./store.ts";
 import {
   snapshot as workspaceSnapshot,
   compare,
   type Snapshot,
 } from "./worktree.ts";
-import { Mcp } from "./process.ts";
+import { teamRoot } from "./team.ts";
+import { Extensions } from "./extensions.ts";
 import { ChildAgents } from "./agents.ts";
 import { Jobs } from "./jobs.ts";
-import {
-  legacyTasks,
-  teamRoot,
-  teamTask,
-  teamTools,
-  writeItem,
-} from "./team.ts";
+import { Mcp } from "./process.ts";
+import { Automation } from "./automation.ts";
+import { Approvals } from "./approvals.ts";
 
-const str = { type: "string" },
-  flag = { type: "boolean" };
-function safeHistory(list: Message[]) {
-  const ids = new Set(
-    list.filter((m) => m.role === "toolResult").map((m) => m.toolCallId),
-  );
-  return list.filter(
-    (m) =>
-      (m.role !== "assistant" ||
-        (m.stopReason !== "error" && m.stopReason !== "aborted")) &&
-      !(
-        m.role === "assistant" &&
-        m.content.some((c) => c.type === "toolCall" && !ids.has(c.id))
-      ),
-  );
+type Phase =
+  | { kind: "starting" }
+  | { kind: "chat"; agent: SessionAgent }
+  | { kind: "workflow"; controller: AbortController }
+  | { kind: "finishing" };
+interface Running {
+  phase: Phase;
+  live: Live;
+  done: PromiseWithResolvers<void>;
+  cancel?: boolean;
+  error?: string;
 }
 export class Engine {
-  active = new Map<string, Running>();
-  jobs = new Jobs();
-  children = new ChildAgents(this);
-  mcp = new Mcp();
-  readonly extensions: Extensions;
-  pending = new Map<
-    string,
-    Approval & { finish: (ok: boolean, answer?: string) => void }
-  >();
+  private readonly active = new Map<string, Running>();
+  private stopping = false;
+  readonly approvals: Approvals;
+  readonly automation: Automation;
   readonly db: Store;
-  readonly emit: (name: string, data: object) => void;
+  readonly emit: Emit;
+  readonly jobs = new Jobs();
+  readonly children = new ChildAgents(this);
+  readonly mcp = new Mcp();
+  readonly extensions: Extensions;
   constructor(store: Store, emit: Engine["emit"]) {
     this.db = store;
+    this.emit = emit;
+    this.approvals = new Approvals(emit);
+    this.automation = new Automation(this);
     this.extensions = new Extensions(store, () => emit("refresh", {}));
     const settings = store.get("settings", "global", true);
     this.jobs.timeout = settings?.timeout ?? 600;
     this.jobs.outputLimit = settings?.outputLimit ?? 64000;
-    this.emit = emit;
+
     this.jobs.notify = (space, sid) =>
       emit("jobs", { space, sid, counts: this.jobs.counts() });
     this.jobs.settled = (sid) => {
@@ -96,17 +64,60 @@ export class Engine {
     };
     for (const s of store.all("sessions"))
       if (s.status === "running") this.update(s.id, { status: "interrupted" });
-    for (const task of store.all("tasks"))
-      if (task.running)
-        store.put("tasks", {
-          ...task,
-          running: false,
-          error: "上次执行被中断",
-        });
+  }
+  isRunning(id: string) {
+    return this.active.has(id);
+  }
+  async shutdown() {
+    this.stopping = true;
+    const draining = Array.from(
+      this.active.values(),
+      (run) => run.done.promise,
+    );
+    for (const id of this.active.keys()) this.abort(id);
+    this.jobs.shutdown();
+    await Promise.all(draining);
+    this.mcp.shutdown();
+    await this.extensions.shutdown();
+  }
+  requireIdle(id: string) {
+    check(!this.isRunning(id), "会话运行中");
+  }
+  private begin(id: string, phase: Phase, attrs: Partial<Session>): Running {
+    this.requireIdle(id);
+    check(!this.stopping, "服务正在关闭");
+    const run: Running = {
+      phase,
+      live: {},
+      done: Promise.withResolvers<void>(),
+    };
+    this.active.set(id, run);
+    try {
+      this.update(id, { ...attrs, status: "running", error: "" });
+      return run;
+    } catch (error) {
+      this.active.delete(id);
+      run.done.resolve();
+      throw error;
+    }
+  }
+  private finish(id: string, run: Running, attrs: Partial<Session> = {}) {
+    this.active.delete(id);
+    run.done.resolve();
+    this.update(id, {
+      ...attrs,
+      status: run.cancel ? "aborted" : run.error ? "error" : "done",
+      error: run.cancel ? "" : run.error || "",
+    });
+    this.emit("finished", { sid: id });
+  }
+  live(id: string): Live {
+    const live = this.active.get(id)?.live;
+    return { text: live?.text || "", thinking: live?.thinking || "" };
   }
   private wakes = new Map<string, number>();
   notifyOwner(sid: string) {
-    if (this.active.has(sid)) return;
+    if (this.stopping || this.active.has(sid)) return;
     const owner = this.db.get("sessions", sid, true);
     const notices = this.jobs.takeNotices(sid);
     const jobs =
@@ -138,7 +149,7 @@ export class Engine {
     ]
       .filter(Boolean)
       .join("\n");
-    this.run(sid, { text }, true).catch((e) =>
+    this.run(sid, { text }, "wake").catch((e) =>
       this.emit("warning", { message: e.message }),
     );
   }
@@ -191,143 +202,6 @@ export class Engine {
     this.emit("sessions", { id: s.id });
     return s;
   }
-  saveTask(input: Partial<Task>) {
-    const old: Partial<Task> = input.id ? this.db.get("tasks", input.id) : {};
-    check(!old.running, "任务执行中");
-    const t: Task = {
-      ...old,
-      id: old.id || uuid(),
-      next: 0,
-      name: required(input.name, 120),
-      prompt: required(input.prompt),
-      space: input.space,
-      model: input.model,
-      backend:
-        input.target === "this_session"
-          ? undefined
-          : backend(input.backend ?? old.backend),
-      interval: Number(input.interval) || 0,
-      at: Number(input.at) || 0,
-      cron: input.cron?.trim(),
-      rrule: input.rrule?.trim(),
-      target: input.target || old.target || "new",
-      profile: validProfile(input.profile) ? input.profile : old.profile,
-      zone: input.zone || "Asia/Shanghai",
-      state: input.state === "paused" ? "paused" : "on",
-    };
-    check(
-      ["this_session", "new_once", "new"].includes(t.target),
-      "无效的投递目标",
-    );
-    check(
-      [t.rrule, t.cron, t.interval, t.at].filter(Boolean).length === 1,
-      "请选择一种运行方式",
-    );
-    if (t.target === "this_session") {
-      const target = this.session(
-        required(input.targetSession || old.targetSession, 100),
-      );
-      check(
-        target.space === t.space && !target.parent,
-        "目标会话不在该工作区或属于子会话",
-      );
-      t.targetSession = target.id;
-      t.model = target.model;
-      t.backend = backend(target.backend);
-    } else if (
-      t.target === "new_once" &&
-      old.target === "new_once" &&
-      old.space === t.space &&
-      old.model === t.model &&
-      (old.backend ?? "pi") === t.backend
-    )
-      t.targetSession = old.targetSession;
-    else t.targetSession = undefined;
-    this.db.folder(t.space);
-    this.db.get("models", t.model);
-    t.next = nextTime(t);
-    this.db.put("tasks", t);
-    this.emit("tasks", {});
-    return t;
-  }
-  async runTask(id: string, manual = false) {
-    const task = this.db.get("tasks", id);
-    check(!task.running, "任务执行中");
-    const target = task.targetSession;
-    if (target && this.active.has(target)) {
-      check(!manual, "目标会话正在执行");
-      return;
-    }
-    const due = task.next <= Date.now();
-    if (!manual && (!due || task.state !== "on")) return;
-    if (due && task.state === "on") {
-      if (task.rrule) task.next = repeat(task.rrule) ?? 0;
-      else if (task.cron || task.interval) task.next = nextTime(task);
-      else task.next = 0;
-      if (!task.next) task.state = "ended";
-    }
-    task.running = true;
-    task.last = Date.now();
-    task.error = "";
-    this.db.put("tasks", task);
-    this.emit("tasks", {});
-    try {
-      const session = target
-        ? this.session(target)
-        : this.create({
-            ...task,
-            taskId: id,
-            title: task.name,
-            permission: "ask",
-          });
-      check(session.space === task.space, "目标工作区已变化");
-      if (task.target === "new_once") task.targetSession = session.id;
-      task.session = session.id;
-      this.db.put("tasks", task);
-      await this.run(session.id, { text: task.prompt }, false, true);
-      const end = this.session(session.id);
-      task.error = end.error || (end.status === "aborted" ? "已停止" : "");
-      task.receipts = [
-        {
-          at: task.last,
-          session: session.id,
-          status: end.status,
-          error: task.error,
-        },
-        ...(task.receipts || []),
-      ].slice(0, 50);
-    } catch (e) {
-      task.error = e.message;
-    } finally {
-      task.running = false;
-      this.db.put("tasks", task);
-      this.emit("tasks", {});
-    }
-  }
-  tick() {
-    for (const t of this.db.all("tasks"))
-      if (t.state === "on" && !t.running && t.next <= Date.now())
-        this.runTask(t.id).catch((e) => console.error(e.message));
-  }
-  ask(s: Session, kind: string, detail: string, signal: AbortSignal) {
-    const id = uuid();
-    return new Promise((resolve, reject) => {
-      const cancel = () => finish(false);
-      const timer = setTimeout(cancel, 300000);
-      const finish = (ok: boolean, answer?: string) => {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        signal?.removeEventListener("abort", cancel);
-        this.emit("approval", { sid: s.id });
-        if (ok) resolve(answer || "已允许");
-        else reject(Error("用户拒绝、取消或等待超时"));
-      };
-      this.pending.set(id, { id, sid: s.id, kind, detail, finish });
-      signal?.addEventListener("abort", cancel, { once: true });
-      this.emit("approval", { sid: s.id });
-      if (signal?.aborted) cancel();
-    });
-  }
   childSession(
     parent: Session,
     prompt: string,
@@ -375,34 +249,21 @@ export class Engine {
   }
   startWorkflow(s: Session, steps: string[]) {
     const controller = new AbortController();
-    const run: Running = {
-      agent: { abort: () => controller.abort() },
-      workflow: true,
-    };
-    this.active.set(s.id, run);
-    this.update(s.id, {
-      status: "running",
-      error: "",
-      workflow: { steps, outputs: [] },
-    });
+
+    const run = this.begin(
+      s.id,
+      { kind: "workflow", controller },
+      { workflow: { steps, outputs: [] } },
+    );
     this.workflow(s, steps, controller.signal, true)
       .then((outputs) => {
         const failure = outputs.find((o) => o.status !== "done");
-        this.update(s.id, {
-          status: run.cancel ? "aborted" : failure ? "error" : "done",
-          error: failure?.result || "",
-        });
+        if (failure) run.error = failure.result || "工作流未完成";
       })
-      .catch((e) =>
-        this.update(s.id, {
-          status: run.cancel ? "aborted" : "error",
-          error: run.cancel ? "" : e.message,
-        }),
-      )
-      .finally(() => {
-        this.active.delete(s.id);
-        this.emit("finished", { sid: s.id });
-      });
+      .catch((e) => {
+        run.error = e.message;
+      })
+      .finally(() => this.finish(s.id, run));
     return { accepted: true };
   }
   async workflow(
@@ -431,404 +292,33 @@ export class Engine {
     }
     return outputs;
   }
-  async tools(s: Session, model: ModelConfig): Promise<AgentTool[]> {
-    const root = this.db.folder(s.space),
-      db = this.db;
-    const readOnly = s.mode === "plan" || s.permission === "read" || s.parent;
-    const save = async (path: string, text: string, signal: AbortSignal) => {
-      const edit = change(root, path, text);
-      if (s.permission === "ask")
-        await this.ask(s, "修改文件", edit.patch, signal);
-      signal?.throwIfAborted();
-      applyChange(root, edit);
-      db.put("changes", { id: uuid(), sid: s.id, time: Date.now(), ...edit });
-      return edit.patch;
-    };
-    const items: AgentTool[] = [
-      tool(
-        "present",
-        "Show a workspace deliverable in the web client",
-        { path: str },
-        ({ path }) => {
-          read(root, path, true);
-          return path;
-        },
-      ),
-      tool(
-        "read",
-        "Read a UTF-8 workspace file by relative path. Pass only path to read from the beginning. Optional offset is a 1-based line number. Optional limit is a line count (0 means default).",
-        {
-          path: str,
-          offset: { type: "integer", minimum: 0 },
-          limit: { type: "integer", minimum: 0 },
-        },
-        ({ path, offset = 1, limit = 500 }) => {
-          const text = read(root, path);
-          const lines = text.split("\n");
-          const start = Math.max(0, offset - 1);
-          check(
-            start < lines.length,
-            "offset exceeds file length (" +
-              lines.length +
-              " lines). Retry with only path.",
-          );
-          return lines
-            .slice(start, start + Math.min(1000, limit > 0 ? limit : 500))
-            .join("\n");
-        },
-        ["path"],
-      ),
-      tool(
-        "glob",
-        "List files using a glob such as **/*",
-        { pattern: str },
-        (a) => find(root, a.pattern),
-      ),
-      tool(
-        "grep",
-        "Search files for literal text",
-        { text: str, pattern: str },
-        (a) => find(root, a.pattern, a.text),
-        ["text"],
-      ),
-      tool(
-        "working_directory",
-        "Show workspace name",
-        {},
-        () => db.get("spaces", s.space).name,
-      ),
-      tool(
-        "todo_write",
-        "Set checklist for current session",
-        {
-          items: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: { text: str, done: flag },
-              required: ["text", "done"],
-            },
-          },
-        },
-        (a) => this.update(s.id, { todos: a.items }).todos,
-      ),
-      tool(
-        "ask_user_question",
-        "Ask for a missing preference",
-        { question: str },
-        (a, signal) => this.ask(s, "提问", a.question, signal),
-      ),
-      tool(
-        "get_goal",
-        "Get active goal",
-        {},
-        () => this.session(s.id).goal || "none",
-      ),
-      tool(
-        "skill",
-        "Read a workspace skill by name",
-        { name: str },
-        (a) =>
-          db
-            .all("plugins")
-            .find((p) => p.enabled && p.type === "skill" && p.name === a.name)
-            ?.content || read(root, ".agents/skills/" + a.name + "/SKILL.md"),
-      ),
-    ];
-    if (model.vision)
-      items.push({
-        name: "read_image",
-        label: "查看图片",
-        description: "Read a PNG, JPEG or WebP file",
-        parameters: {
-          type: "object",
-          properties: { path: str },
-          required: ["path"],
-        },
-        execute: async (_, a) => {
-          check(
-            a &&
-              typeof a === "object" &&
-              "path" in a &&
-              typeof a.path === "string",
-            "需要图片路径",
-          );
-          const ext = a.path.toLowerCase().split(".").pop();
-          check(["png", "jpg", "jpeg", "webp"].includes(ext), "图片格式不支持");
-          return {
-            content: [
-              {
-                type: "image",
-                mimeType: "image/" + (ext === "jpg" ? "jpeg" : ext),
-                data: read(root, a.path, true).toString("base64"),
-              },
-            ],
-            details: {},
-          };
-        },
-      });
-    if (teamRoot(this, s).team) {
-      items.push(
-        ...teamTools.map((spec) =>
-          tool(
-            spec.name,
-            spec.about,
-            spec.fields,
-            (a) => teamTask(this, s, spec.name, a),
-            [...spec.required],
-          ),
-        ),
-        tool(
-          "team_tasks",
-          "Legacy board view. Prefer team_task_list.",
-          {},
-          () => legacyTasks(this, s),
-        ),
-      );
-      if (!s.parent)
-        items.push(
-          tool(
-            "team_assign",
-            "Legacy lead-only board editor. Existing tasks require id and revision. Prefer team_task_update.",
-            {
-              id: str,
-              revision: { type: "integer" },
-              title: str,
-              status: str,
-              dependency: str,
-              assignee: str,
-            },
-            (a) => writeItem(this, s, a),
-            ["title"],
-          ),
-        );
-    }
-    if (!readOnly || (s.parent && s.agentName)) {
-      items.push(
-        tool(
-          "list_agents",
-          "List the lead and its direct children, including names and statuses",
-          {},
-          () => this.children.list(s),
-        ),
-        tool(
-          "send_message",
-          s.parent
-            ? "Send a finding to the delegating agent named lead"
-            : "Steer a running direct child or start a new turn on an idle child. Use agent name from list_agents.",
-          { agent: str, id: str, message: str },
-          (a) => this.children.send(s, a.agent ?? a.id, a.message),
-          ["message"],
-        ),
-      );
-    }
-    if (!readOnly) {
-      items.push(
-        tool(
-          "write",
-          "Create or overwrite a text file",
-          { path: str, content: str },
-          (a, signal) => save(a.path, a.content, signal),
-        ),
-        tool(
-          "edit",
-          "Replace one unique exact string in a file",
-          { path: str, oldText: str, newText: str },
-          (a, signal) => {
-            const old = read(root, a.path);
-            check(
-              a.oldText && old.split(a.oldText).length === 2,
-              "原文不存在或不唯一",
-            );
-            return save(
-              a.path,
-              old.replace(a.oldText, () => a.newText),
-              signal,
-            );
-          },
-        ),
-        tool(
-          "update_goal",
-          "Update or clear the current user goal",
-          { goal: str },
-          (a) => this.update(s.id, { goal: a.goal }).goal,
-        ),
-        ...["subagent", "subagent_fork"].map((name) =>
-          tool(
-            name,
-            "Start a read-only child and return immediately. " +
-              (name === "subagent_fork"
-                ? "Inherit conversation history. "
-                : "") +
-              "Continue useful work. Use wait_agent for pending results, or end the turn to receive a completion notice.",
-            {
-              prompt: str,
-              description: str,
-              name: str,
-              ...(name === "subagent" ? { fork: flag, model: str } : {}),
-            },
-            (a) =>
-              this.children.start(
-                s,
-                {
-                  prompt: a.prompt,
-                  name: a.name,
-                  description: a.description,
-                  model: a.model,
-                },
-                name === "subagent_fork" || !!a.fork,
-              ),
-            ["prompt"],
-          ),
-        ),
-        tool(
-          "wait_agent",
-          "Wait for child reports, a job notification or user steering. Check messages for child results, more for unread reports, jobsPending for job completions. Timeout defaults to 30000 milliseconds.",
-          { timeout_ms: { type: "integer", minimum: 10000, maximum: 3600000 } },
-          (a, signal) => this.children.wait(s.id, a.timeout_ms, signal),
-          [],
-        ),
-        tool(
-          "workflow",
-          "Run up to six sequential read-only agents, passing previous results to each step",
-          { steps: { type: "array", items: str, minItems: 1, maxItems: 6 } },
-          (a, signal) => this.workflow(s, a.steps, signal),
-        ),
-        tool("list_subagent_models", "List available models", {}, () =>
-          db.all("models").map((m) => m.id),
-        ),
-      );
-      const external = this.extensions.tools(this, s, root);
-      for (const plugin of builtins) {
-        if (!this.extensions.allowed(plugin.id, s)) continue;
-        const registered = await plugin.create(this, s, root);
-        items.push(
-          ...registered.map((t): AgentTool => ({
-            ...t,
-            execute: (...args) => {
-              check(this.extensions.allowed(plugin.id, s), "该工具组已停用");
-              return t.execute(...args);
-            },
-          })),
-        );
-      }
-      if (s.profile === "chat")
-        return items.filter(
-          (t) => t.name === "web_search" || t.name === "web_fetch",
-        );
-      if (s.profile === "minimal")
-        return items.filter((t) =>
-          ["read", "read_image", "write", "edit", "bash", "pwsh"].includes(
-            t.name,
-          ),
-        );
-      items.push(
-        tool(
-          "plugin_list",
-          "List local plugins and available built-in extensions",
-          {},
-          () => ({
-            installed: db
-              .all("plugins")
-              .map(({ name, type, enabled }) => ({ name, type, enabled })),
-            extensions: this.extensions
-              .list()
-              .map(
-                ({ id, name, enabled, running, profiles, tools, source }) => ({
-                  id,
-                  name,
-                  enabled,
-                  running,
-                  profiles,
-                  tools,
-                  source,
-                }),
-              ),
-            available: catalog.map((p) => p.name),
-          }),
-        ),
-        tool(
-          "plugin_install",
-          "Install a builtin catalog item after confirmation",
-          { name: str },
-          async (a, signal) => {
-            const item = catalog.find((p) => p.name === a.name);
-            check(item, "仅支持安装本地目录中的插件");
-            await this.ask(
-              s,
-              "安装插件",
-              item.name + "\n" + item.content,
-              signal,
-            );
-            signal?.throwIfAborted();
-            check(
-              !db.all("plugins").some((p) => p.name === item.name),
-              "插件已安装",
-            );
-            db.put("plugins", { ...item, id: uuid(), enabled: true });
-            this.emit("refresh", {});
-            return item.name;
-          },
-        ),
-        tool(
-          "plugin_manager",
-          "Enable or disable an installed tool group or trusted local extension after explicit approval. Affects all sessions in its configured profiles from next turn. List first with plugin_list.",
-          { id: str, action: { type: "string", enum: ["enable", "disable"] } },
-          async (a, signal) => {
-            const p = this.extensions.list().find((x) => x.id === a.id);
-            check(
-              p && ["enable", "disable"].includes(a.action),
-              "插件或操作无效",
-            );
-            const enabling = a.action === "enable";
-            check(p.enabled !== enabling, "该插件已经处于请求状态");
-            await this.ask(
-              s,
-              enabling ? "启用插件" : "停用插件",
-              [
-                p.name + " · " + p.id + " · " + p.version,
-                "影响所有会话的模式 " + p.profiles.join(", "),
-                enabling && p.source !== "builtin"
-                  ? "会以服务账号执行可信 Node.js 代码，具有主机权限。版本 " +
-                    p.revision
-                  : "",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-              signal,
-            );
-            await this.extensions.change(
-              { action: a.action, id: p.id, revision: p.revision },
-              signal,
-            );
-            return "Applied for subsequent turns";
-          },
-        ),
-      );
-      items.push(...external);
-    }
-    if (s.profile === "chat") return [];
-    if (s.profile === "minimal")
-      return items.filter((t) => ["read", "read_image"].includes(t.name));
-    return items;
-  }
+
   abort(id: string) {
     const run = this.active.get(id);
-    if (run) {
-      run.cancel = true;
-      run.agent?.abort();
-    }
+    if (!run || run.phase.kind === "finishing") return;
+    run.cancel = true;
+    if (run.phase.kind === "chat") run.phase.agent.abort();
+    if (run.phase.kind === "workflow") run.phase.controller.abort();
   }
-  async run(id: string, input: Prompt, jobWake = false, scheduled = false) {
+  async run(id: string, input: Prompt, source: RunSource = "interactive") {
     const s = this.session(id);
-    if ((scheduled || jobWake) && s.permission !== "read") s.permission = "ask";
+    if (source !== "interactive" && s.permission !== "read")
+      s.permission = "ask";
     const text = required(input.text);
     if (input.requestId && s.requestId === input.requestId) return;
-    if (!jobWake) this.wakes.delete(id);
+    if (source !== "wake") this.wakes.delete(id);
     const running = this.active.get(id);
     if (running) {
-      check(!running.workflow, "工作流运行中，请等待或停止");
-      check(running.agent && !input.images?.length, "正在启动，请稍后再试");
+      const phase = running.phase;
+      check(phase.kind !== "workflow", "工作流运行中，请等待或停止");
+      check(
+        !running.cancel && phase.kind !== "finishing",
+        "正在结束，请稍后再试",
+      );
+      check(
+        phase.kind === "chat" && !input.images?.length,
+        "正在启动或附件不可排队，请稍后再试",
+      );
       const msg: UserMessage = {
         role: "user",
         content: [{ type: "text", text }],
@@ -837,164 +327,74 @@ export class Engine {
       if (input.steer) {
         this.jobs.interruptWait(id);
         this.children.signal(id);
-        running.agent.steer(msg);
-      } else running.agent.followUp(msg);
+        phase.agent.steer(msg);
+      } else phase.agent.followUp(msg);
       this.emit("queued", { sid: id, text });
       return;
     }
-    const run: Running = {};
-    this.active.set(id, run);
-    const model = this.db.get("models", s.model);
-    this.update(id, {
-      status: "running",
-      error: "",
-      requestId: input.requestId,
-      title: s.title === "新会话" ? text.split("\n")[0].slice(0, 40) : s.title,
-    });
+
+    const run = this.begin(
+      id,
+      { kind: "starting" },
+      {
+        requestId: input.requestId,
+        title:
+          s.title === "新会话" ? text.split("\n")[0].slice(0, 40) : s.title,
+      },
+    );
     let before: Snapshot | undefined;
     let cwd: string;
     let steps = 0,
       usage = s.usage || 0;
     try {
+      const model = this.db.get("models", s.model);
+      const adapter = resolveBackend(s.backend);
       const root = this.db.folder(s.space);
       cwd = root;
-      if (
-        !s.parent &&
-        s.profile !== "chat" &&
-        s.mode !== "plan" &&
-        s.permission !== "read"
-      )
+      if (!isReadOnly(s) && s.profile !== "chat")
         before = await workspaceSnapshot(root);
-      const prefs: Partial<Settings> =
-        this.db.get("settings", "global", true) || {};
-      const plugins = this.db
-        .all("plugins")
-        .filter((p) => p.enabled && p.type === "prompt")
-        .map((p) => p.content);
-      const rules =
-        !["chat", "minimal"].includes(s.profile) &&
-        existsSync(secure(root, "AGENTS.md"))
-          ? read(root, "AGENTS.md").slice(0, 10000)
-          : "";
-      const system = [
-        s.profile === "chat"
-          ? "You are Pi. Answer in the user's language. No implicit workspace access is available."
-          : "You are Pi, a coding assistant. Answer in the user language. Use tools for files. Never claim an action that was not executed. Paths relative to the workspace.",
-        s.mode === "plan"
-          ? "Read-only planning. Propose steps; do not modify files."
-          : "",
-        s.parent && s.agentName
-          ? "You are " +
-            s.agentName +
-            ", delegated by lead. Your final reply is sent back to lead."
-          : "",
-        prefs.system,
-        s.preset,
-        s.goal && !s.goalPaused
-          ? "Goal: " +
-            s.goal +
-            ". When achieved, call update_goal with an empty string."
-          : "",
-        teamRoot(this, s).team &&
-        s.profile !== "minimal" &&
-        s.profile !== "chat"
-          ? "Your team name is " +
-            (s.parent ? s.agentName || s.id : "lead") +
-            ". Use team_task_list and team_task_get, then team_task_update with the latest expected_revision to claim ready tasks and complete your work. On conflict read again. Only lead can reassign by agent name. Write scopes warn of overlap and grant no permissions. Board changes never wake agents. Use send_message to start work and wait_agent for delegated results when available."
-          : "",
-        s.todos.length ? "Checklist: " + JSON.stringify(s.todos) : "",
-        ...plugins,
-        ...this.extensions.prompts(s),
-        rules,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      const history = safeHistory(this.db.history(id).slice(s.cut || 0));
-      if (s.summary)
-        history.unshift({
-          role: "user",
-          content: "前文摘要\n" + s.summary,
-          timestamp: Date.now(),
-        });
-      const tools = await this.tools(s, model);
+      check(!run.cancel, "已停止");
+      const { history, system, limit } = prepareContext({
+        db: this.db,
+        session: s,
+        root,
+        name: adapter.name,
+        team: !!teamRoot(this, s).team,
+        extensions: this.extensions.prompts(s),
+      });
+      const tools = await buildTools(this, s, root, !!model.vision);
       check(!run.cancel, "已停止");
       const delta = (key: "thinking" | "text", chunk: string) => {
-        run[key] = (run[key] || "") + chunk;
+        run.live[key] = (run.live[key] || "") + chunk;
         this.emit("delta", { sid: id, key, chunk });
       };
       const record = (message: Message & { durationMs?: number }) => {
         if (message.role === "assistant") {
           usage += message.usage?.totalTokens || 0;
-          run.text = "";
-          run.thinking = "";
+          run.live.text = "";
+          run.live.thinking = "";
           if (message.stopReason === "error")
             run.error = message.errorMessage || "模型调用失败";
         }
         this.db.append(id, message);
         this.emit("message", { sid: id, message });
       };
-      const agent =
-        s.backend === "opencode"
-          ? new OpenCodeAgent({
-              model,
-              history,
-              tools,
-              thinking: s.thinking,
-              system: system.replace(/^You are Pi\b/, "You are OpenCode"),
-              step: () => {
-                check(steps < (prefs.steps || 24), "已达到最大步骤数");
-                steps++;
-              },
-              delta,
-              emit: (event, data) => this.emit(event, { ...data, sid: id }),
-              record: (message) => {
-                history.push(message);
-                record(message);
-              },
-            })
-          : createAgent(model, {
-              system,
-              history,
-              tools,
-              thinking: s.thinking,
-              finishTurn: ({ toolResults }) => {
-                steps++;
-                if (steps >= (prefs.steps || 24)) {
-                  if (toolResults.length) run.error = "已达到最大步骤数";
-                  return { action: "end" };
-                }
-              },
-            });
-      run.agent = agent;
-      const starts = new Map<string, number>();
-      if ("subscribe" in agent)
-        agent.subscribe((e) => {
-          if (e.type === "message_start" && e.message.role === "assistant")
-            starts.set("assistant", performance.now());
-          if (e.type === "tool_execution_start")
-            starts.set("tool:" + e.toolCallId, performance.now());
-          if (e.type === "message_update") {
-            const a = e.assistantMessageEvent;
-            if (a.type === "text_delta" || a.type === "thinking_delta") {
-              const key = a.type === "text_delta" ? "text" : "thinking";
-              delta(key, a.delta);
-            }
-          }
-          if (e.type === "message_end") {
-            const m = e.message;
-            const key =
-              m.role === "toolResult" ? "tool:" + m.toolCallId : m.role;
-            const start = starts.get(key);
-            starts.delete(key);
-            record(
-              start === undefined
-                ? m
-                : { ...m, durationMs: Math.round(performance.now() - start) },
-            );
-          }
-          if (e.type === "tool_execution_start")
-            this.emit("tool", { sid: id, name: e.toolName });
-        });
+
+      const agent = adapter.create({
+        model,
+        history,
+        system,
+        tools,
+        thinking: s.thinking,
+        step: () => {
+          check(steps < limit, "已达到最大步骤数");
+          return ++steps < limit;
+        },
+        tool: (name) => this.emit("tool", { sid: id, name }),
+        record,
+        delta,
+      });
+      run.phase = { kind: "chat", agent };
       check(!input.images?.length || model.vision, "请选择支持图片的模型");
       await agent.prompt(text, input.images);
       for (let round = 1; round < (s.goalRounds || 1); round++) {
@@ -1006,7 +406,7 @@ export class Engine {
           current.goalPaused ||
           s.mode === "plan" ||
           s.parent ||
-          steps >= (prefs.steps || 24)
+          steps >= limit
         )
           break;
         await agent.prompt(
@@ -1016,24 +416,17 @@ export class Engine {
     } catch (e) {
       if (!run.cancel) run.error = e.message;
     } finally {
+      run.phase = { kind: "finishing" };
       const gitChanges = before
         ? compare(before, await workspaceSnapshot(cwd))
         : [];
-      this.active.delete(id);
-      this.update(id, {
-        gitChanges,
-        status: run.cancel ? "aborted" : run.error ? "error" : "done",
-        usage,
-        steps,
-        error: run.cancel ? "" : run.error || "",
-      });
-      this.emit("finished", { sid: id });
+      this.finish(id, run, { gitChanges, steps, usage });
       setImmediate(() => this.notifyOwner(id));
     }
   }
   async compact(id: string) {
     const s = this.session(id);
-    check(!this.active.has(id), "会话运行中");
+    this.requireIdle(id);
     const list = this.db.history(id);
     check(list.length, "会话为空");
     const summary = await complete(

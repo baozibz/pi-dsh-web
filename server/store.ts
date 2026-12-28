@@ -13,7 +13,7 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { resolve, join, relative, isAbsolute, sep, dirname } from "node:path";
+import { join, relative, isAbsolute, sep, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createTwoFilesPatch } from "diff";
 import { minimatch } from "minimatch";
@@ -86,6 +86,23 @@ export class Store {
   }
   del(kind: keyof Records, id: string) {
     this.db.prepare("DELETE FROM records WHERE kind=? AND id=?").run(kind, id);
+  }
+  // Return only metadata and the patch to the browser. Full file contents
+  // stay in SQLite until a specific edit is requested for undo.
+  changeSummaries(sid: string): Omit<Edit, "before" | "after">[] {
+    return this.db
+      .prepare(
+        "SELECT json_remove(value,'$.before','$.after') AS summary FROM records WHERE kind='changes' AND json_extract(value,'$.sid')=? ORDER BY rowid",
+      )
+      .all(sid)
+      .map((row) => JSON.parse(String(row.summary)));
+  }
+  clearChanges(sid: string) {
+    this.db
+      .prepare(
+        "DELETE FROM records WHERE kind='changes' AND json_extract(value,'$.sid')=?",
+      )
+      .run(sid);
   }
   append(id: string, m: Message) {
     this.db

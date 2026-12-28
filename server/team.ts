@@ -1,9 +1,9 @@
 import type { BoardItem, Session } from "../shared/types.ts";
 import { boardItems, inspectBoard } from "../shared/board.ts";
 import { check, required, uuid } from "./store.ts";
-import type { Engine } from "./engine.ts";
+import type { BoardHost } from "./ports.ts";
 
-export function teamRoot(engine: Engine, session: Session) {
+export function teamRoot(engine: Pick<BoardHost, "session">, session: Session) {
   const root = engine.session(session.parent || session.id);
   check(!root.parent && root.space === session.space, "无效的团队关系");
   return root;
@@ -203,7 +203,7 @@ function transition(
 
 // A single synchronous read/validate/store operation in the server process.
 // Always read the latest session, even when Pi created this tool several turns ago.
-function openBoard(engine: Engine, session: Session) {
+function openBoard(engine: BoardHost, session: Session) {
   const caller = engine.session(session.id);
   const root = teamRoot(engine, caller);
   check(root.team, "请先开启团队协作");
@@ -255,7 +255,7 @@ function openBoard(engine: Engine, session: Session) {
 }
 
 export function teamTask(
-  engine: Engine,
+  engine: BoardHost,
   session: Session,
   command: TeamCommand,
   a: Input,
@@ -351,7 +351,7 @@ export function teamTask(
 
 // Keep the original board form and Pi aliases for older conversations.
 // The editor saves text, scopes and dependencies as one revision.
-export function writeItem(engine: Engine, session: Session, input: Input) {
+export function writeItem(engine: BoardHost, session: Session, input: Input) {
   const { caller, root, board, resolve, save } = openBoard(engine, session);
   check(caller.id === root.id, "仅主会话可直接编辑任务板");
   check(
@@ -404,7 +404,7 @@ export function writeItem(engine: Engine, session: Session, input: Input) {
         : scopes(input.writeScopes),
   });
 }
-export function legacyTasks(engine: Engine, session: Session) {
+export function legacyTasks(engine: BoardHost, session: Session) {
   return openBoard(engine, session)
     .board.filter((t) => t.status !== "deleted")
     .map((t) => ({ ...t, dependency: t.blockedBy[0] ?? "" }));

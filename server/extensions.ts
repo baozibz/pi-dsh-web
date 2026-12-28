@@ -14,7 +14,7 @@ import {
 } from "./extension-catalog.ts";
 import { Runtime } from "./extension-runtime.ts";
 import { tool } from "./tool.ts";
-import type { Engine } from "./engine.ts";
+import type { Approvals } from "./approvals.ts";
 
 interface Change {
   action: unknown;
@@ -211,7 +211,7 @@ export class Extensions {
   prompts(s: Session) {
     return this.active(s).flatMap(([, rt]) => rt.registrations.prompts);
   }
-  tools(engine: Engine, s: Session, workspace: string) {
+  tools(approvals: Pick<Approvals, "ask">, s: Session, workspace: string) {
     return this.active(s).flatMap(([id, rt]) =>
       rt.registrations.tools.map((spec) => {
         const name = toolName(id, spec.name);
@@ -226,7 +226,7 @@ export class Extensions {
           spec.parameters,
           async (args, signal) => {
             valid();
-            await engine.ask(
+            await approvals.ask(
               s,
               "插件工具 · " + name,
               JSON.stringify(args, null, 2),

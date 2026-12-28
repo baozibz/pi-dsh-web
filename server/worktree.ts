@@ -1,3 +1,4 @@
+import type { WorkspaceDelta } from "../shared/types.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, statSync } from "node:fs";
@@ -6,10 +7,6 @@ import { secure } from "./store.ts";
 import { env } from "./process.ts";
 
 export type Snapshot = Map<string, string>;
-export interface Delta {
-  path: string;
-  status: "added" | "modified" | "deleted" | "clean";
-}
 
 export async function snapshot(root: string): Promise<Snapshot | undefined> {
   if (!existsSync(join(root, ".git"))) return;
@@ -62,9 +59,9 @@ export async function snapshot(root: string): Promise<Snapshot | undefined> {
     return;
   }
 }
-export function compare(before?: Snapshot, after?: Snapshot): Delta[] {
+export function compare(before?: Snapshot, after?: Snapshot): WorkspaceDelta[] {
   if (!before || !after) return [];
-  const changes: Delta[] = [];
+  const changes: WorkspaceDelta[] = [];
   for (const path of new Set([...before.keys(), ...after.keys()])) {
     const old = before.get(path),
       now = after.get(path);
