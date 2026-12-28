@@ -83,7 +83,7 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 
 浏览器提交消息，Node 服务验证身份并组装本轮工具。默认后端 Pi 把模型请求交给工具执行器，再将结果送回模型。网页通过 SSE 接收回复。交互终端另走 WebSocket。
 
-![浏览器、Node 服务、Pi 引擎、模型端点、工具与 SQLite 的连接](assets/architecture/overview.svg)
+![浏览器、Node 服务、Pi 和 OpenCode 执行后端、模型端点、工具与 SQLite 的连接](assets/architecture/overview.svg)
 
 从[一次调用的时序](ARCHITECTURE.md#sequence)继续，或直接看[插件重载](ARCHITECTURE.md#reload)、[后台进程](ARCHITECTURE.md#jobs)、[自动化和委派](ARCHITECTURE.md#delegation)、[部署和存储](ARCHITECTURE.md#storage)。工作台「更多 → 使用文档」首页可下载六页 PDF。
 
@@ -158,7 +158,7 @@ curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/inde
 
 如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 223 处源码定位，对应 [6f2cc98](https://github.com/baozibz/pi-dsh-web/commit/6f2cc9830950160b8204d5759cb50b6fb1e3ab08)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 236 处源码定位，对应 [9bb8327](https://github.com/baozibz/pi-dsh-web/commit/9bb83279213b2aa467161847cdec357e0b707f8d)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
@@ -173,6 +173,8 @@ npm run verify-docs
 ```
 
 ## 测试与源码
+
+准备改功能时先看[模块导览和执行流程](ARCHITECTURE.md#modules)。新增后端请看[适配器接口](server/agent.ts)，修改 HTTP 命令请看[命令注册](server/api/index.ts)。运行 `node --test test/boundaries.test.ts test/runtime.test.ts` 可以单独检查依赖方向、审批取消、历史配对、启动失败和退出清理。
 
 ```sh
 npm run check
@@ -203,11 +205,11 @@ npm run verify-codex-extension
 - `npm run verify-extensions` 用 Edge 验证配置、热重载、快捷指令和手机布局。`npm run verify-codex-extension` 使用已登录的 Codex 实测插件工具和随机标签，会消耗模型额度。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上启用 OpenCode 1.19.6 后通过 44 项测试。使用 OpenCode 分别连接 Codex `gpt-6.3-astra` 和 Ollama `qwen2.5:7b`，两次都在浏览器里核对了工具读取的随机编号。
+本次在 Windows 和 Node.js 24.22 上启用 OpenCode 1.19.6 后通过 53 项测试。使用 OpenCode 分别连接 Codex `gpt-6.3-astra` 和 Ollama `qwen2.5:7b`，两次都在浏览器里核对了工具读取的随机编号。
 
 此前对默认 Pi 后端的验证也覆盖了真实模型。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
-从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[Agent 循环和工具](server/engine.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[终端和 MCP](server/process.ts)、[后台任务](server/jobs.ts)、[日历规则](server/schedule.ts) 和 [子会话](server/agents.ts) 阅读实现。
+从 [Web 客户端](web/app.ts)、[HTTP 与事件服务](server/main.ts)、[会话执行](server/engine.ts)、[后端适配](server/backends.ts)、[工具装配](server/tools/index.ts)、[自动化投递](server/automation.ts)、[模型适配](server/models.ts)、[文件与存储](server/store.ts)、[终端和 MCP](server/process.ts)、[后台任务](server/jobs.ts)、[日历规则](server/schedule.ts) 和 [子会话](server/agents.ts) 阅读实现。
 
 ## 使用边界
 

@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · 6f2cc98",
+  "version": "0.1.0 · 9bb8327",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "6f2cc9830950160b8204d5759cb50b6fb1e3ab08",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08",
+  "revision": "9bb83279213b2aa467161847cdec357e0b707f8d",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/9bb83279213b2aa467161847cdec357e0b707f8d",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 6f2cc98，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。第 7 章的 OpenCode 截图来自实际 Codex 请求。Docker、外部搜索服务和第三方扩展需要各自验证。六张架构图依据代码和部署模板绘制，图上的箭头表示控制或数据流向。",
+  "scope": "本书对应 Pi DSH Web 的 9bb8327，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。第 7 章的 OpenCode 截图来自实际 Codex 请求。Docker、外部搜索服务和第三方扩展需要各自验证。六张架构图依据代码和部署模板绘制，图上的箭头表示控制或数据流向。",
   "picks": [
     [
       "读出第一个编号",
@@ -235,8 +235,8 @@
         {
           "source": [
             "tsconfig.json",
-            13,
-            18,
+            14,
+            19,
             "erasableSyntaxOnly"
           ]
         },
@@ -244,8 +244,8 @@
         {
           "source": [
             "server/main.ts",
-            34,
-            44,
+            19,
+            29,
             "const db = new Store"
           ]
         },
@@ -329,8 +329,8 @@
         {
           "source": [
             "server/main.ts",
-            611,
-            622,
+            76,
+            87,
             "const server = createServer"
           ]
         },
@@ -429,9 +429,9 @@
         {
           "source": [
             "server/engine.ts",
-            936,
-            958,
-            "s.backend === \"opencode\""
+            351,
+            366,
+            "const adapter = resolveBackend"
           ]
         },
         {
@@ -472,6 +472,88 @@
           ]
         },
         {
+          "h3": "加一个后端或工具，哪些地方需要改？"
+        },
+        "以读取 note.txt 为例。输入框只负责提交问题，服务端决定本次允许调用哪些工具。Pi 和 OpenCode 把模型给出的 read 请求交给同一组工作区工具。这样新增一个文件工具时，只需维护一处路径、权限和执行逻辑。",
+        {
+          "table": [
+            [
+              "要改的行为",
+              "从哪个模块开始",
+              "需要验证什么"
+            ],
+            [
+              "新增后端",
+              "server/agent.ts 定义适配器，server/backends.ts 注册工厂，shared/types.ts 列出后端标识",
+              "输入框和任务表单都使用状态快照的 backends。先验证未配置时的提示，再验证停止、排队和历史。"
+            ],
+            [
+              "新增文件工具",
+              "server/tools/workspace.ts 定义能力，server/tools/index.ts 组合本轮工具",
+              "只读和计划模式不能出现修改工具。批准后重新检查实际文件内容。"
+            ],
+            [
+              "新增网页接口",
+              "server/api 下的 sessions、workspace 或 settings",
+              "重名命令在启动时拒绝。直接调用命令组的测试不包含 HTTP 登录。"
+            ],
+            [
+              "修改自动化投递",
+              "server/automation.ts 管理目标、忙时等待和回执，server/schedule.ts 计算时间",
+              "新会话使用任务配置，已有会话沿用自身后端。"
+            ]
+          ]
+        },
+        {
+          "source": [
+            "server/api/index.ts",
+            8,
+            29,
+            "export function createApi"
+          ]
+        },
+        {
+          "source": [
+            "server/agent.ts",
+            5,
+            27,
+            "export interface SessionAgent"
+          ]
+        },
+        {
+          "source": [
+            "server/backends.ts",
+            7,
+            29,
+            "const adapters:"
+          ]
+        },
+        "工具工厂按职责引用有限的接口。比如任务板需要读取成员和更新会话，审批服务只对页面提供请求摘要和回答入口。共享类型可以被前后端共同引用，禁止反向依赖。这个约束由测试检查，不提供运行时沙箱。",
+        {
+          "source": [
+            "server/ports.ts",
+            36,
+            59,
+            "export interface BoardHost"
+          ]
+        },
+        {
+          "source": [
+            "test/boundaries.test.ts",
+            37,
+            63,
+            "production modules keep"
+          ]
+        },
+        {
+          "links": [
+            [
+              "对照模块图和改动清单",
+              "https://github.com/baozibz/pi-dsh-web/blob/9bb83279213b2aa467161847cdec357e0b707f8d/ARCHITECTURE.md#modules"
+            ]
+          ]
+        },
+        {
           "links": [
             [
               "02 调用时序",
@@ -499,11 +581,11 @@
           "links": [
             [
               "完整架构图解",
-              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/ARCHITECTURE.md"
+              "https://github.com/baozibz/pi-dsh-web/blob/9bb83279213b2aa467161847cdec357e0b707f8d/ARCHITECTURE.md"
             ],
             [
               "六页 PDF 图册",
-              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/docs/architecture.pdf"
+              "https://github.com/baozibz/pi-dsh-web/blob/9bb83279213b2aa467161847cdec357e0b707f8d/docs/architecture.pdf"
             ]
           ]
         }
@@ -513,7 +595,7 @@
           "heading": "从哪张图开始追一次请求？",
           "image": "overview",
           "diagram": true,
-          "alt": "浏览器、Node 服务、Pi 引擎、模型、SQLite、工具执行位置和终端之间的数据通路",
+          "alt": "浏览器、Node 服务、Pi 和 OpenCode 执行后端、模型、SQLite、工具执行位置和终端之间的数据通路",
           "caption": "沿左侧蓝色箭头看网页请求与事件。沿中间绿色箭头找引擎和模型。左下的终端有独立连接，命令回显不会自动变成模型的工具结果。",
           "width": 960
         }
@@ -556,16 +638,16 @@
         {
           "source": [
             "server/main.ts",
-            47,
-            53,
+            32,
+            38,
             "const token = process.env.PI_TOKEN"
           ]
         },
         {
           "source": [
             "server/main.ts",
-            705,
-            707,
+            171,
+            173,
             "process.env.PI_TOKEN ? \"\""
           ]
         },
@@ -581,8 +663,8 @@
               "页面提取链接片段，清理地址栏。手工提交表单也会进入 boot。",
               [
                 "web/app.ts",
-                4367,
-                4372,
+                3583,
+                3588,
                 "const launchToken ="
               ]
             ],
@@ -592,8 +674,8 @@
               "服务校验启动令牌，成功后返回该设备独立的 Cookie。",
               [
                 "server/main.ts",
-                656,
-                660,
+                121,
+                125,
                 "if (path === \"/api/login\")"
               ]
             ],
@@ -603,8 +685,8 @@
               "有 Origin 时先比对主机与端口，再检查 Bearer 或设备 Cookie。",
               [
                 "server/main.ts",
-                61,
-                67,
+                45,
+                51,
                 "function verify("
               ]
             ]
@@ -697,17 +779,17 @@
         "工作台先读取数据库里的模型目录，再单独登记已启用的 Codex 模型。页面把当前配置的 Codex 排到前面，但已打开的会话有自己的 `model`。换了 `.env` 后，先在新会话验证，再决定要不要切换旧对话。",
         {
           "source": [
-            "server/main.ts",
-            106,
-            113,
+            "server/api/sessions.ts",
+            58,
+            65,
             "Number(b.id === process.env.PI_CODEX_MODEL)"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            3632,
-            3637,
+            2838,
+            2843,
             "if (act === \"setModel\")"
           ]
         },
@@ -832,8 +914,8 @@
         {
           "source": [
             "web/app.ts",
-            2687,
-            2700,
+            2154,
+            2167,
             "async function send("
           ]
         },
@@ -905,8 +987,8 @@
               "首条消息发出前取得新的会话 ID。",
               [
                 "web/app.ts",
-                2724,
-                2731,
+                2191,
+                2198,
                 "const session = await api(\"new\""
               ]
             ],
@@ -915,10 +997,10 @@
               "Engine.run",
               "空闲会话异步启动。接口返回 accepted，后续状态通过事件发送。",
               [
-                "server/main.ts",
-                339,
-                345,
-                "if (engine.active.has(id))"
+                "server/api/sessions.ts",
+                280,
+                284,
+                "if (engine.isRunning(id))"
               ]
             ],
             [
@@ -926,9 +1008,9 @@
               "事件流",
               "把思考和正文增量区分为两个键。",
               [
-                "server/engine.ts",
-                970,
-                983,
+                "server/pi.ts",
+                36,
+                44,
                 "e.type === \"message_update\""
               ]
             ],
@@ -938,9 +1020,9 @@
               "只处理当前会话的消息，结束后重新请求历史。",
               [
                 "web/app.ts",
-                1337,
-                1353,
-                "if (ev === \"message\")"
+                1048,
+                1062,
+                "message(data) {"
               ]
             ]
           ]
@@ -982,10 +1064,10 @@
         "假如你在读取过程中切到会话 B，A 的模型仍继续运行。页面根据 `sid` 过滤对话增量。任务数和审批提示有自己的更新路径，所以你还可以在侧栏看到别的会话正在等你处理。",
         {
           "source": [
-            "web/app.ts",
-            1323,
-            1335,
-            "if (data.sid !== sid) return"
+            "web/transport.ts",
+            76,
+            84,
+            "if (data.sid !== view.session())"
           ]
         },
         {
@@ -995,8 +1077,8 @@
         {
           "source": [
             "server/engine.ts",
-            828,
-            843,
+            310,
+            325,
             "const running = this.active.get(id)"
           ]
         },
@@ -1004,8 +1086,8 @@
         {
           "source": [
             "server/engine.ts",
-            837,
-            844,
+            327,
+            334,
             "if (input.steer)"
           ]
         },
@@ -1015,19 +1097,19 @@
         "浏览器重连时拉取全局快照，再请求当前会话历史。数据库只记录已结束的消息，进行中的文本和思考来自活跃对象。连接中断前已经显示的片段可能尚未落盘。",
         {
           "source": [
-            "web/app.ts",
-            1356,
-            1361,
+            "web/transport.ts",
+            96,
+            101,
             "source.onopen ="
           ]
         },
         "服务没有把每个增量片段写进数据库。`history` 把已保存的 messages 和内存中的 live 一起返回。刷新能接回尚在运行的同一个进程。若进程已经退出，下一次启动只能看到最后一条已保存消息，并把上次运行标为 interrupted。",
         {
           "source": [
-            "server/main.ts",
-            129,
-            141,
-            "case \"history\":"
+            "server/api/sessions.ts",
+            77,
+            86,
+            "history(a) {"
           ]
         },
         {
@@ -1043,6 +1125,44 @@
           ]
         },
         "宽屏下可拖动侧栏分隔线，聚焦分隔线后按左右方向键逐步调整。双击分隔线恢复默认宽度。尺寸、快捷键和固定入口仅保存在当前浏览器，切换设备不会自动同步。",
+        {
+          "h3": "刷新页面时怎样避免旧消息覆盖新会话？"
+        },
+        "服务端与浏览器共享事件名和数据类型。事件连接属于当前登录周期。断开连接时，浏览器会撤销旧连接的延时刷新和待绘制的帧。新连接建立后先读取状态，再加载当前会话历史。",
+        {
+          "source": [
+            "shared/events.ts",
+            4,
+            20,
+            "export interface WorkbenchEvents"
+          ]
+        },
+        {
+          "source": [
+            "web/transport.ts",
+            96,
+            111,
+            "source.onopen ="
+          ]
+        },
+        "快速在两个会话之间切换时，网络响应可能按相反的顺序返回。loadHistory 同时比对请求序号和会话 ID。即使从 A 切到 B 又切回 A，较早那次 A 的响应也不能覆盖最新的历史。",
+        {
+          "source": [
+            "web/app.ts",
+            937,
+            951,
+            "async function loadHistory"
+          ]
+        },
+        "读取修改记录时，SQLite 按会话筛选并移除 before 和 after，只把补丁和元数据交给页面。撤销时服务端按变更 ID 取出原文与改后文本。不同会话的修改记录各自保留。",
+        {
+          "source": [
+            "server/store.ts",
+            92,
+            105,
+            "changeSummaries(sid:"
+          ]
+        },
         {
           "source": [
             "web/keyboard.ts",
@@ -1133,18 +1253,18 @@
         },
         {
           "source": [
-            "server/main.ts",
-            129,
-            142,
-            "case \"history\":"
+            "server/api/sessions.ts",
+            77,
+            86,
+            "history(a) {"
           ]
         },
         {
           "source": [
-            "server/main.ts",
-            347,
-            353,
-            "case \"answer\":"
+            "server/api/sessions.ts",
+            290,
+            293,
+            "answer(a) {"
           ]
         },
         {
@@ -1154,8 +1274,8 @@
         {
           "source": [
             "server/main.ts",
-            629,
-            642,
+            94,
+            107,
             "path === \"/api/events\""
           ]
         },
@@ -1200,10 +1320,10 @@
         },
         {
           "source": [
-            "server/main.ts",
-            408,
-            419,
-            "case \"jobs\":"
+            "server/api/workspace.ts",
+            22,
+            33,
+            "function job("
           ]
         }
       ]
@@ -1248,12 +1368,12 @@
             "user        请用 read 读取 note.txt，告诉我文件里的编号。\nassistant   toolCall  id=read_note  name=read  path=note.txt\ntoolResult  toolCallId=read_note    text=PI-7284\nassistant   文件中的编号是 PI-7284。"
           ]
         },
-        "`toolCallId` 标识一次工具调用。一次回复可以提出多个工具调用，每个结果通过这个字段关联到发起它的调用。`safeHistory` 先收集已有的结果 ID。重建上下文时，如果一条助手消息包含找不到结果的调用，它会被整条过滤。原始记录仍留在历史里。",
+        "`toolCallId` 标识一次工具调用。一次回复可以提出多个工具调用，每个结果通过这个字段关联到发起它的调用。`safeHistory` 只把同一条助手消息和紧随其后的工具结果配对。即使其他轮次复用相同的调用 ID，也不会把旧结果配给新请求。一组调用中只要有一项缺少结果，重建的上下文就跳过这一组，原始记录仍留在历史里。",
         {
           "source": [
-            "server/engine.ts",
-            58,
-            70,
+            "server/context.ts",
+            8,
+            31,
             "function safeHistory"
           ]
         },
@@ -1261,13 +1381,13 @@
           "trace": [
             [
               "Engine.run",
-              "Engine.tools",
+              "buildTools",
               "根据会话、模型和权限建立本轮工具表。",
               [
                 "server/engine.ts",
-                919,
-                921,
-                "const tools = await this.tools"
+                365,
+                368,
+                "const tools = await buildTools"
               ]
             ],
             [
@@ -1286,9 +1406,9 @@
               "工作区读取",
               "read 接受相对路径，按行号和行数截取文本。",
               [
-                "server/engine.ts",
-                459,
-                470,
+                "server/tools/workspace.ts",
+                26,
+                37,
                 "Read a UTF-8 workspace"
               ]
             ],
@@ -1298,8 +1418,8 @@
               "保存已结束消息，另发消息事件给客户端。",
               [
                 "server/engine.ts",
-                925,
-                935,
+                371,
+                381,
                 "this.db.append(id, message)"
               ]
             ]
@@ -1342,24 +1462,24 @@
         {
           "source": [
             "server/store.ts",
-            178,
-            184,
+            195,
+            201,
             "info.size <= (binary"
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            468,
-            478,
+            "server/tools/workspace.ts",
+            35,
+            45,
             "const start = Math.max(0, offset"
           ]
         },
         {
           "source": [
             "server/tool.ts",
-            28,
-            32,
+            30,
+            34,
             "JSON.stringify(data ??"
           ]
         },
@@ -1386,9 +1506,9 @@
         },
         {
           "source": [
-            "server/main.ts",
-            109,
-            112,
+            "server/api/sessions.ts",
+            61,
+            64,
             ".map(({ key, ...m })"
           ]
         },
@@ -1398,17 +1518,17 @@
         "Pi 在 finishTurn 计步。默认上限为 24 步，到达上限且仍有工具结果时记录错误。用户停止会调用 abort。若服务被强制终止，下次启动把原来仍在运行的会话标成 interrupted。",
         {
           "source": [
-            "server/engine.ts",
-            955,
-            967,
+            "server/pi.ts",
+            23,
+            29,
             "finishTurn:"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            98,
-            105,
+            66,
+            73,
             "status: \"interrupted\""
           ]
         },
@@ -1482,8 +1602,8 @@
         {
           "source": [
             "server/models.ts",
-            158,
-            177,
+            161,
+            180,
             "api: \"openai-completions\""
           ]
         },
@@ -1493,18 +1613,18 @@
         "在普通主会话中启用文本统计，选择标准模式。在输入框选择 /textstats.count 补全，把 Pi 统计加到草稿尾部再发送。以下只追踪空闲会话、模型确实请求工具的情况。HTTP 返回 accepted 表示请求已受理。内容增量、完整消息和整轮完成分别由事件传回。",
         {
           "source": [
-            "server/main.ts",
-            339,
-            350,
-            "if (engine.active.has(id)) return engine.run"
+            "server/api/sessions.ts",
+            276,
+            285,
+            "prompt(a) {"
           ]
         },
-        "模型提出工具请求后，Engine.ask 把审批保存在内存。approval 事件只通知哪个会话发生变化。网页重新读取状态，从待审批列表取出工具名、参数和审批 ID。点击允许时，/api/answer 使用审批 ID 找到等待中的回调。服务端再次检查实例和适用条件，才向 Worker 发送调用。",
+        "模型提出工具请求后，Approvals.ask 把审批保存在内存。approval 事件只通知哪个会话发生变化。网页重新读取状态，从待审批列表取出工具名、参数和审批 ID。点击允许时，/api/answer 使用审批 ID 找到等待中的回调。服务端再次检查实例和适用条件，才向 Worker 发送调用。",
         {
           "source": [
             "web/app.ts",
-            846,
-            858,
+            588,
+            600,
             "const req = state.approvals.find"
           ]
         },
@@ -1512,8 +1632,8 @@
           "source": [
             "server/extensions.ts",
             229,
-            243,
-            "await engine.ask("
+            242,
+            "await approvals.ask("
           ]
         },
         {
@@ -1549,17 +1669,17 @@
         {
           "source": [
             "server/engine.ts",
-            925,
-            935,
+            371,
+            381,
             "this.db.append(id, message)"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1348,
-            1360,
-            "if (ev === \"finished\")"
+            1059,
+            1064,
+            "async finished(data)"
           ]
         },
         {
@@ -1570,16 +1690,16 @@
         {
           "source": [
             "web/app.ts",
-            3614,
-            3621,
+            2819,
+            2826,
             "if (act === \"setBackend\")"
           ]
         },
         {
           "source": [
-            "server/opencode.ts",
-            26,
-            35,
+            "server/backends.ts",
+            12,
+            21,
             "export function backend"
           ]
         },
@@ -1611,16 +1731,16 @@
         {
           "source": [
             "server/opencode.ts",
-            121,
-            131,
+            127,
+            137,
             "const proc = spawn"
           ]
         },
         {
           "source": [
             "server/opencode.ts",
-            186,
-            205,
+            192,
+            211,
             "method: \"session/new\""
           ]
         },
@@ -1628,8 +1748,8 @@
         {
           "source": [
             "server/opencode-bridge.ts",
-            237,
-            244,
+            225,
+            232,
             "const context = normalizeContext"
           ]
         },
@@ -1645,8 +1765,8 @@
         {
           "source": [
             "server/opencode-bridge.ts",
-            174,
-            193,
+            162,
+            181,
             "const index = this.pending.findIndex"
           ]
         },
@@ -1696,8 +1816,45 @@
           "links": [
             [
               "安装命令、进程时序和 Docker 模板",
-              "https://github.com/baozibz/pi-dsh-web/blob/6f2cc9830950160b8204d5759cb50b6fb1e3ab08/OPENCODE.md"
+              "https://github.com/baozibz/pi-dsh-web/blob/9bb83279213b2aa467161847cdec357e0b707f8d/OPENCODE.md"
             ]
+          ]
+        },
+        {
+          "h3": "模型启动失败后，为什么还可以切换后端？"
+        },
+        "运行中的会话由 Engine 独占管理。启动时先保存运行状态和请求标识。准备模型、历史或工具失败也要走同一个收尾方法，释放会话，保存错误，并发送一次 finished。收到停止请求时，准备中的对话在进入后端前检查取消标记，对话和工作流分别调用自己的取消接口。",
+        {
+          "source": [
+            "server/engine.ts",
+            26,
+            36,
+            "type Phase ="
+          ]
+        },
+        {
+          "source": [
+            "server/engine.ts",
+            86,
+            112,
+            "private begin("
+          ]
+        },
+        "服务关闭时停止接受新一轮执行，取消正在运行的会话，等待结束后再关闭 MCP 和插件。测试通过删除临时数据库中的示例模型复现启动失败，核对结束事件只有一次，随后重新写入配置，验证可以更改该会话的权限。",
+        {
+          "source": [
+            "server/engine.ts",
+            71,
+            83,
+            "async shutdown()"
+          ]
+        },
+        {
+          "source": [
+            "test/runtime.test.ts",
+            50,
+            63,
+            "a failed startup releases"
           ]
         },
         {
@@ -1859,46 +2016,46 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            440,
-            445,
+            "server/tools/workspace.ts",
+            117,
+            122,
             "if (s.permission === \"ask\")"
           ]
         },
         {
           "source": [
             "server/builtins.ts",
-            70,
-            78,
+            68,
+            76,
             "if (s.permission !== \"full\")"
           ]
         },
         {
           "h3": "工具表是何时确定的？"
         },
-        "开始一轮对话时，`Engine.tools` 会读取会话模式、权限和父会话 ID。计划模式、仅可查看以及子会话都会挡住常规写入和命令。随后还要根据预设筛选。精简预设保留基础文件工具，标准预设才提供下面要用的后台任务工具。",
+        "开始一轮对话时，`buildTools` 会读取会话模式、权限和父会话 ID。计划模式、仅可查看以及子会话都会挡住常规写入和命令。随后还要根据预设筛选。精简预设保留基础文件工具，标准预设才提供下面要用的后台任务工具。",
         "当轮执行期间不能直接切换影响执行的模型、权限或预设。要改变条件，先等当前运行结束，或在确认影响后停止。已经发生的写入仍需单独撤销。",
         {
           "source": [
-            "server/main.ts",
-            260,
-            272,
+            "server/api/sessions.ts",
+            221,
+            226,
             "\"backend\""
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            715,
-            724,
+            "server/tools/index.ts",
+            52,
+            66,
             "s.profile === \"chat\""
           ]
         },
         {
           "source": [
             "server/builtins.ts",
-            422,
-            435,
+            419,
+            432,
             "\"batch_read\""
           ]
         },
@@ -1909,16 +2066,16 @@
         {
           "source": [
             "web/app.ts",
-            3370,
-            3386,
+            2578,
+            2594,
             "act === \"executePlan\""
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            437,
-            446,
+            "server/tools/index.ts",
+            50,
+            74,
             "const readOnly ="
           ]
         },
@@ -1955,16 +2112,16 @@
         "`edit` 先找一段唯一的原文。原文找不到或出现多次，工具会返回「原文不存在或不唯一」。这时还没生成审批请求。可以让模型重新读取文件，带上足以区分位置的上下文。`write` 则提供完整的目标文本。两者最后都调用同一段保存逻辑。",
         {
           "source": [
-            "server/engine.ts",
-            635,
-            647,
+            "server/tools/workspace.ts",
+            133,
+            145,
             "Replace one unique exact string"
           ]
         },
         {
           "h3": "审批期间哪个函数在等？"
         },
-        "服务先把文件旧值 `before`、建议新值 `after` 和可读差异 `patch` 放在一起。随后 `Engine.ask` 创建一个待完成的 Promise，用审批 ID 存入内存中的 pending。浏览器收到事件后查询状态，再画出上面的卡片。",
+        "服务先把文件旧值 `before`、建议新值 `after` 和可读差异 `patch` 放在一起。随后 `Approvals.ask` 创建一个待完成的 Promise，用审批 ID 存入内存中的 pending。浏览器收到事件后查询状态，再画出上面的卡片。",
         {
           "graph": [
             [
@@ -2027,18 +2184,18 @@
         "图中箭头表示审批后的可能结果。`POST /api/answer` 根据审批 ID 找到等待中的函数。拒绝、停止或超过五分钟都会使等待失败。即使点了允许，取消信号或旧值冲突仍能阻止这次写入。",
         {
           "source": [
-            "server/engine.ts",
-            316,
-            328,
+            "server/approvals.ts",
+            26,
+            38,
             "const timer = setTimeout(cancel, 300000)"
           ]
         },
         {
           "source": [
-            "server/main.ts",
-            347,
-            352,
-            "case \"answer\":"
+            "server/api/sessions.ts",
+            290,
+            293,
+            "answer(a) {"
           ]
         },
         {
@@ -2049,8 +2206,8 @@
               "按工作区逐段检查绝对路径、父目录、敏感名称和链接。",
               [
                 "server/store.ts",
-                126,
-                147,
+                143,
+                164,
                 "export function secure"
               ]
             ],
@@ -2060,8 +2217,8 @@
               "读取写入前的完整文本，用统一差异格式显示改动。",
               [
                 "server/store.ts",
-                227,
-                242,
+                244,
+                259,
                 "export function change"
               ]
             ],
@@ -2070,9 +2227,9 @@
               "审批",
               "ask 权限等待确认，取消时不得进入文件写入。",
               [
-                "server/engine.ts",
-                438,
-                447,
+                "server/tools/workspace.ts",
+                115,
+                124,
                 "const save = async"
               ]
             ],
@@ -2082,8 +2239,8 @@
               "再次比较磁盘文本，再通过同目录临时文件写入。",
               [
                 "server/store.ts",
-                245,
-                264,
+                262,
+                281,
                 "export function applyChange"
               ]
             ]
@@ -2125,10 +2282,10 @@
         "表中省略了换行。实际比较整个文件，末尾多一行也会影响判定。用工作台编辑器手动保存时，`save` 同样会核对打开时的原文，但不会建立模型工具的撤销记录。",
         {
           "source": [
-            "server/main.ts",
-            398,
-            403,
-            "case \"save\":"
+            "server/api/workspace.ts",
+            98,
+            104,
+            "save(a) {"
           ]
         },
         {
@@ -2148,10 +2305,10 @@
         "在等待审批期间用另一个编辑器改变同一文件，再同意模型写入。文件内容不同会阻止应用旧变更。撤销会交换 before 与 after 做相同检查。撤销模型创建的新文件时，原始 before 为空，符合条件的文件会被删除。",
         {
           "source": [
-            "server/main.ts",
-            353,
-            364,
-            "case \"undo\":"
+            "server/api/workspace.ts",
+            43,
+            55,
+            "undo(a) {"
           ]
         },
         {
@@ -2172,16 +2329,16 @@
         {
           "source": [
             "web/app.ts",
-            2594,
-            2607,
+            2061,
+            2074,
             "async function reference"
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            450,
-            457,
+            "server/tools/workspace.ts",
+            17,
+            24,
             "Show a workspace deliverable"
           ]
         },
@@ -2193,16 +2350,16 @@
         {
           "source": [
             "server/worktree.ts",
-            14,
-            31,
+            11,
+            28,
             "export async function snapshot"
           ]
         },
         {
           "source": [
             "server/worktree.ts",
-            65,
-            82,
+            62,
+            79,
             "export function compare"
           ]
         },
@@ -2280,9 +2437,9 @@
         "假设此时执行压缩，服务把 `cut` 设为 4，并保存一段摘要。下一轮组装上下文时先放摘要，再拼接从下标 4 开始的新记录。旧工具结果仍在数据库里，所以刷新后还能展开第一轮。",
         {
           "source": [
-            "server/engine.ts",
-            912,
-            920,
+            "server/context.ts",
+            94,
+            102,
             "const history = safeHistory"
           ]
         },
@@ -2291,25 +2448,25 @@
         },
         {
           "source": [
-            "server/main.ts",
-            288,
-            297,
-            "case \"fork\":"
+            "server/api/sessions.ts",
+            242,
+            253,
+            "fork(a) {"
           ]
         },
         {
           "source": [
-            "server/main.ts",
-            299,
-            314,
-            "case \"truncate\":"
+            "server/api/sessions.ts",
+            254,
+            271,
+            "truncate(a) {"
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            1034,
-            1054,
+            427,
+            447,
             "async compact("
           ]
         },
@@ -2341,17 +2498,17 @@
         "轨迹按用户消息划分轮次。服务端用单调计时器记录模型消息与工具执行起点，在消息结束时保存 durationMs。界面支持关键词检索、折叠和等宽切换。色条是各事件相对长度，不能当成整轮墙钟时间。",
         {
           "source": [
-            "server/engine.ts",
-            969,
-            995,
+            "server/pi.ts",
+            30,
+            56,
             "const starts = new Map"
           ]
         },
         {
           "source": [
             "web/app.ts",
-            1038,
-            1052,
+            780,
+            794,
             "function trajectory"
           ]
         }
@@ -2404,8 +2561,8 @@
         {
           "source": [
             "server/engine.ts",
-            331,
-            349,
+            205,
+            223,
             "  childSession("
           ]
         },
@@ -2509,18 +2666,18 @@
         {
           "source": [
             "server/engine.ts",
-            1031,
-            1033,
+            424,
+            426,
             "setImmediate(() => this.notifyOwner(id))"
           ]
         },
         "手动新建子会话走 `POST /api/child`，页面会切换到子会话。模型工具通过 `ChildAgents` 登记委派和回传。两条路径共享会话存储，手动创建的会话不会因此自动向父模型发一段报告。",
         {
           "source": [
-            "server/main.ts",
-            153,
-            166,
-            "case \"child\":"
+            "server/api/sessions.ts",
+            90,
+            104,
+            "child(a) {"
           ]
         },
         {
@@ -2530,8 +2687,8 @@
         {
           "source": [
             "server/engine.ts",
-            408,
-            432,
+            269,
+            296,
             "async workflow("
           ]
         },
@@ -2572,16 +2729,16 @@
         {
           "source": [
             "web/app.ts",
-            446,
-            473,
+            188,
+            215,
             "function teamActivity()"
           ]
         },
         {
           "source": [
-            "web/app.ts",
-            2810,
-            2839,
+            "web/team-board.ts",
+            47,
+            76,
             "function renderBoard()"
           ]
         },
@@ -2827,18 +2984,18 @@
         "旧对话中的 team_tasks 仍能读列表。主会话的 team_assign 和网页编辑接口 /api/board 更新已有项时必须传入 id 和 revision。编辑表单一次提交说明、范围和全部依赖，只增加一个版本。旧数据中的单项 dependency 在读取时变为 blockedBy 数组，起始版本为 1，下次成功保存任务板时才写回新格式。",
         {
           "source": [
-            "server/engine.ts",
-            572,
-            587,
+            "server/tools/collaboration.ts",
+            21,
+            36,
             "...teamTools.map("
           ]
         },
         {
           "source": [
-            "server/main.ts",
-            193,
-            199,
-            "case \"team_task_create\":"
+            "server/api/sessions.ts",
+            135,
+            146,
+            "team_task_create(a) {"
           ]
         },
         {
@@ -2859,9 +3016,9 @@
         },
         {
           "source": [
-            "web/app.ts",
-            2997,
-            3017,
+            "web/team-board.ts",
+            242,
+            253,
             "await api(\"board\","
           ]
         },
@@ -2873,8 +3030,8 @@
         {
           "source": [
             "server/engine.ts",
-            1000,
-            1015,
+            400,
+            415,
             "for (let round = 1"
           ]
         }
@@ -2905,9 +3062,9 @@
         },
         {
           "source": [
-            "web/app.ts",
-            2219,
-            2236,
+            "web/terminal.ts",
+            22,
+            39,
             "async function terminal("
           ]
         },
@@ -2975,10 +3132,10 @@
         "顶部「后台 1/2」表示两条可见记录中还有一条在运行。列表空了，先确认当前会话。如果启动命令时还没有会话，点「查看未绑定任务」。这类任务按工作区查找，模型无法用 `job_list` 读取。",
         {
           "source": [
-            "server/main.ts",
-            410,
-            419,
-            "case \"job\":"
+            "server/api/workspace.ts",
+            22,
+            33,
+            "function job("
           ]
         },
         {
@@ -3171,8 +3328,8 @@
         {
           "source": [
             "server/engine.ts",
-            111,
-            128,
+            122,
+            139,
             "const notices = this.jobs.takeNotices"
           ]
         },
@@ -3236,8 +3393,8 @@
         {
           "source": [
             "web/app.ts",
-            2386,
-            2394,
+            1853,
+            1861,
             "expand.hidden = lines.length"
           ]
         },
@@ -3251,8 +3408,8 @@
         {
           "source": [
             "server/engine.ts",
-            108,
-            132,
+            119,
+            143,
             "  notifyOwner("
           ]
         },
@@ -3274,8 +3431,8 @@
         {
           "source": [
             "web/app.ts",
-            2334,
-            2350,
+            1801,
+            1817,
             "async function renderJobs"
           ]
         },
@@ -3294,8 +3451,8 @@
         {
           "source": [
             "web/app.ts",
-            2339,
-            2343,
+            1806,
+            1810,
             "if (owner !== jobsOwner())"
           ]
         },
@@ -3338,9 +3495,9 @@
         {
           "source": [
             "server/main.ts",
-            694,
-            698,
-            "engine.tick()"
+            160,
+            163,
+            "engine.automation.tick()"
           ]
         },
         {
@@ -3401,26 +3558,26 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            226,
-            247,
+            "server/automation.ts",
+            83,
+            104,
             "if (t.target === \"this_session\")"
           ]
         },
         {
           "source": [
-            "web/app.ts",
-            1760,
-            1789,
+            "web/task-dialog.ts",
+            4,
+            33,
             "function taskDialog("
           ]
         },
         "任务执行前设置 running，避免同一个任务并发。若目标正忙，到期任务保留到目标空闲再执行一次，手动运行会提示正在执行。下一次从实际触发时间往后计算，不逐次补跑漏掉的周期。最后一次执行后任务进入已结束。删除被绑定的会话前，需移除或改投关联任务。",
         {
           "source": [
-            "server/engine.ts",
-            253,
-            273,
+            "server/automation.ts",
+            110,
+            137,
             "async runTask"
           ]
         },
@@ -3519,9 +3676,9 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            307,
-            311,
+            "server/automation.ts",
+            164,
+            169,
             "  tick() {"
           ]
         },
@@ -3552,16 +3709,16 @@
         {
           "source": [
             "server/engine.ts",
-            824,
-            829,
-            "if ((scheduled || jobWake)"
+            305,
+            312,
+            "if (source !== \"interactive\""
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            290,
-            303,
+            "server/automation.ts",
+            147,
+            160,
             "task.receipts ="
           ]
         },
@@ -3579,9 +3736,9 @@
         "试完记得暂停或删除练习任务。暂停只阻止下一次自动触发，历史会话仍保留。若创建目标或运行前检查失败，服务可能只保存 `task.error`。这时要先看任务行上的错误，不能只看执行记录条数。",
         {
           "source": [
-            "server/engine.ts",
-            300,
-            306,
+            "server/automation.ts",
+            157,
+            163,
             "task.error = e.message"
           ]
         },
@@ -3601,9 +3758,9 @@
         {
           "source": [
             "server/engine.ts",
-            824,
-            829,
-            "if ((scheduled || jobWake)"
+            305,
+            312,
+            "if (source !== \"interactive\""
           ]
         },
         {
@@ -3612,9 +3769,9 @@
         "每次新建会话时，任务保存的执行后端和模型会一起传入新会话。选择已有会话时，任务沿用该会话的设置。选择首次新建、之后复用时，修改任务的后端会清除旧的复用目标，下一次运行再创建会话。已生成的历史不会被删除。",
         {
           "source": [
-            "server/engine.ts",
-            236,
-            248,
+            "server/automation.ts",
+            93,
+            105,
             "t.backend = backend(target.backend)"
           ]
         },
@@ -3760,8 +3917,8 @@
         {
           "source": [
             "shared/extensions.ts",
-            47,
-            57,
+            48,
+            58,
             "export interface ExtensionContext"
           ]
         },
@@ -3776,8 +3933,8 @@
         {
           "source": [
             "web/app.ts",
-            1880,
-            1888,
+            1463,
+            1471,
             "function runtimeCommands()"
           ]
         },
@@ -3835,8 +3992,8 @@
         {
           "source": [
             "shared/extensions.ts",
-            59,
-            69,
+            60,
+            65,
             "export function hasExtensionAccess"
           ]
         },
@@ -3903,25 +4060,25 @@
         {
           "source": [
             "server/builtins.ts",
-            51,
-            63,
+            49,
+            61,
             "export const builtins"
           ]
         },
         {
           "source": [
-            "server/engine.ts",
-            702,
-            714,
+            "server/tools/plugins.ts",
+            11,
+            23,
             "for (const plugin of builtins)"
           ]
         },
         "在标准、批量工具和扩展开发主会话中，模型可以用 plugin_list 查看清单，用 plugin_manager 请求启停已发现的插件。即使会话有完全权限，用户仍需逐次批准。这个操作跨会话生效。模型不能通过这个接口上传代码或安装远端包。",
         {
           "source": [
-            "server/engine.ts",
-            774,
-            793,
+            "server/tools/plugins.ts",
+            73,
+            104,
             "\"plugin_manager\","
           ]
         },
@@ -4063,9 +4220,9 @@
         },
         {
           "source": [
-            "server/engine.ts",
-            529,
-            538,
+            "server/tools/workspace.ts",
+            69,
+            78,
             "Read a workspace skill"
           ]
         },
@@ -4109,8 +4266,8 @@
         {
           "source": [
             "server/builtins.ts",
-            477,
-            495,
+            474,
+            492,
             "const name = \"mcp__"
           ]
         },
@@ -4166,8 +4323,8 @@
         {
           "source": [
             "server/builtins.ts",
-            492,
-            501,
+            489,
+            498,
             "const result = await conn.call"
           ]
         },
@@ -4178,8 +4335,8 @@
         {
           "source": [
             "server/builtins.ts",
-            323,
-            342,
+            320,
+            339,
             "const endpoint = settings.searchUrl"
           ]
         },
@@ -4355,7 +4512,7 @@
           ]
         },
         {
-          "verified": "Windows 上配置 OpenCode CLI 后，44 项自动化测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
+          "verified": "Windows 上配置 OpenCode CLI 后，53 项自动化测试通过。Edge 在隔离工作区验证了后台任务的会话隔离、停止、退出码 7、刷新和停止子会话。浏览器配图脚本还核对了写入前后的磁盘内容和撤销结果。这些检查使用本地预设响应，没有访问真实模型账号。"
         },
         {
           "h3": "模型调用了 read，为什么回答为空？"
@@ -4363,9 +4520,9 @@
         "曾有一次 Qwen2.5 请求得到空的工具文本。该次未记录参数，不能归因到某一个模型参数。检查代码时发现显式 limit=0 会让原有切片始终为空，已单独修复和回归。现在零值使用默认行数，起点超出文件行数时会提示重试。真模型检查打印 read 参数，仍要求返回文件内真实编号。",
         {
           "source": [
-            "server/engine.ts",
-            459,
-            478,
+            "server/tools/workspace.ts",
+            26,
+            45,
             "Read a UTF-8 workspace"
           ]
         },
@@ -4650,8 +4807,8 @@
         {
           "source": [
             "server/engine.ts",
-            98,
-            106,
+            66,
+            74,
             "if (s.status === \"running\")"
           ]
         },
@@ -4952,17 +5109,17 @@
         },
         {
           "source": [
-            "server/main.ts",
-            123,
-            135,
+            "server/api/index.ts",
+            20,
+            29,
             "async function api("
           ]
         },
         {
           "source": [
             "server/engine.ts",
-            822,
-            837,
+            303,
+            318,
             "async run(id:"
           ]
         },
@@ -4976,7 +5133,7 @@
             "文本 = read(当前工作区, 相对路径)\n若文本为空，返回 0\n把 CRLF 统一为 LF\n去掉末尾的一个 LF\n按 LF 分行并返回数量"
           ]
         },
-        "如果这个能力需要和工作台共享路径检查，可在 server/builtins.ts 声明一个内置工具组，复用 store.read 限制路径和大小。这里的内置工具工厂只在允许写入的主会话路径装配。希望在计划模式也能用的只读工具，还需检查 Engine.tools 的只读分支。如果只处理用户提供的文本，可以直接用第 14 章的本地插件。",
+        "如果这个能力需要和工作台共享路径检查，可在 server/builtins.ts 声明一个内置工具组，复用 store.read 限制路径和大小。这里的内置工具工厂只在允许写入的主会话路径装配。希望在计划模式也能用的只读工具，还需检查 buildTools 的只读分支。如果只处理用户提供的文本，可以直接用第 14 章的本地插件。",
         {
           "trace": [
             [
@@ -4985,8 +5142,8 @@
               "工具名称、参数形状和必填字段决定模型能发出什么请求。",
               [
                 "server/tool.ts",
-                2,
-                19,
+                4,
+                21,
                 "function tool("
               ]
             ],
@@ -4996,8 +5153,8 @@
               "通用适配器把普通返回值序列化，过长时截断。",
               [
                 "server/tool.ts",
-                21,
-                33,
+                23,
+                35,
                 "const data = await fn"
               ]
             ],
@@ -5007,8 +5164,8 @@
               "页面从工具消息读取名字、错误标记和正文。",
               [
                 "web/app.ts",
-                934,
-                943,
+                676,
+                685,
                 "if (m.role === \"toolResult\")"
               ]
             ]
@@ -5029,7 +5186,7 @@
             ],
             [
               "工具装配与预设",
-              "Engine.tools 按会话生成工具表，createAgent 把它传给 Pi",
+              "buildTools 按会话生成工具表，createAgent 把它传给 Pi",
               "加一个工具要同时检查预设筛选和只读分支。启用标准模式不会自动启用所有插件。"
             ],
             [
