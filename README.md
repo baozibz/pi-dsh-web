@@ -120,6 +120,14 @@ npm run plugin:new -- my-count
 
 **只运行可信插件。** 插件在 Node Worker 中拥有服务账号的主机权限。入口文件和清单的版本检查不涵盖依赖。运行时插件采用本项目接口，无法直接安装 Cordis 包。详见[插件开发与故障排查](docs/README.md#extensions)、[接口定义](shared/extensions.ts)和[示例代码](server/extensions/textstats/index.ts)。
 
+## 三个可以直接试的操作
+
+- **切换会话后接着写。** 在工作区 A 的新会话输入文字并选一个附件，再去 B。B 的输入框不会带走这些内容。回到 A 可继续编辑。同一标签页刷新后可恢复最近 16 份普通文字草稿，附件和超过 65,536 个 UTF-16 代码单元的文字仅留在页面内存。
+- **确认下一条会执行什么。** 模型运行时，按 Enter 追加任务，按 Ctrl + Enter 插话。输入框上方列出等待顺序，切出再回来也能看见。发送失败后，未修改的内容在同页重试会复用请求 ID。[等待与重试的边界](docs/README.md#browser)
+- **找出失败的后台命令。** 打开工作区面板的「任务」，选择「已失败」，输入关键字筛选输出。可下载当前任务的全部保留日志。若开启令牌遮盖，复制和下载也使用这项设置。服务重启会清空后台日志，请提前保存。[日志续读与保留规则](docs/README.md#terminal)
+
+![按状态筛选、查看和下载命令输出](assets/guide/jobs.png)
+
 ## 试用共享任务板
 
 在主会话输入 `/team`，点击「开启团队协作」。先添加「核对编号」和「确认格式」，再添加「更新报告」，把前两项都勾为前置。依次认领、完成前两项，观察第三张卡从「被阻塞」变成「可认领」。
@@ -158,7 +166,7 @@ curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/inde
 
 如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 236 处源码定位，对应 [9bb8327](https://github.com/baozibz/pi-dsh-web/commit/9bb83279213b2aa467161847cdec357e0b707f8d)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 258 处源码定位，对应 [8879f54](https://github.com/baozibz/pi-dsh-web/commit/8879f544156fc0a80ef6363e7f98770a3480a7ee)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
@@ -183,6 +191,7 @@ npm run real
 npm run smoke
 npm run verify-write
 npm run verify-jobs
+npm run verify-chat
 npm run verify-team
 npm run verify-extensions
 # 已配置 PI_OPENCODE_BIN 时可执行，第二条会实际请求模型
@@ -200,12 +209,13 @@ npm run verify-codex-extension
 - `npm run verify-opencode-real` 通过浏览器验证 OpenCode 和模型的真实工具调用、刷新持久化及切回 Pi。可用 `TEST_MODEL` 指定本机 Ollama 模型，未指定时使用 Codex。
 - `npm run real` 实际调用本机 Ollama，默认使用 `qwen2.5:7b`，核对工具读取值和最终回答。
 - `npm run verify-write` 用 Edge 和本机 Qwen3 实测写入审批。脚本比对随机文本的完整差异，确认审批前文件不存在、批准后内容一致、撤销后文件消失。
-- `npm run verify-jobs` 用 Edge 检查会话隔离、输出、退出码、停止和刷新。`npm run verify-codex-job` 让 Codex 发起后台读取，用 `job_output` 取回随机值并验证任务 ID。测试只放行一次指定的文件读取命令。
+- `npm run verify-chat` 用两套独立的 Edge 场景验证草稿归属、重试、队列排序、刷新恢复和停止，使用可控的本地响应。
+- `npm run verify-jobs` 用 Edge 检查会话隔离、输出截断、筛选和下载、退出码、停止和刷新。`npm run verify-codex-job` 让 Codex 发起后台读取，用 `job_output` 取回随机值并验证任务 ID。测试只放行一次指定的文件读取命令。
 - `npm run verify-team` 在隔离工作区验证团队任务板、会话侧栏和多端编辑冲突。`npm run verify-codex-team` 调用真实 Codex 认领并完成任务，验证随机编号和版本变更，会消耗模型额度。
 - `npm run verify-extensions` 用 Edge 验证配置、热重载、快捷指令和手机布局。`npm run verify-codex-extension` 使用已登录的 Codex 实测插件工具和随机标签，会消耗模型额度。
 - `npm run smoke` 使用本机 Edge 与 `qwen3:8b` 验证 Web、终端和刷新恢复。可用 `TEST_MODEL` 指定已安装模型，通过 `BROWSER_CHANNEL` 选择浏览器。截图保存在忽略提交的 `test-results/`。
 
-本次在 Windows 和 Node.js 24.22 上启用 OpenCode 1.19.6 后通过 53 项测试。使用 OpenCode 分别连接 Codex `gpt-6.3-astra` 和 Ollama `qwen2.5:7b`，两次都在浏览器里核对了工具读取的随机编号。
+本次在 Windows 和 Node.js 24.22 上启用 OpenCode 1.19.6 后通过 63 项测试，没有跳过。另用 Edge 和本机 Ollama `qwen2.5:7b` 验证了 Pi 的工具读取、随机值回传和刷新恢复。此前使用 OpenCode 分别连接 Codex `gpt-6.3-astra` 和 Ollama `qwen2.5:7b`，两次都在浏览器里核对了工具读取的随机编号。
 
 此前对默认 Pi 后端的验证也覆盖了真实模型。Codex `gpt-6.3-astra` 通过真实读取与结果核对。独立调用 `qwen2.5:7b` 和 `qwen3:8b`，两者都调用 read 并返回本轮文件中的随机值。Edge 还验证了快捷键冲突、侧栏调整、后台输出刷新、双标签页输入接管、DOCX 预览、回复另存、轨迹搜索、团队任务和 390 像素视口。曾有一次 Qwen2.5 调用得到空文本，已补充读取范围校验和显式零参数测试，复测通过。模型行为仍可能变化。
 
