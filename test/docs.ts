@@ -9,8 +9,11 @@ import { unzipSync } from "fflate";
 const backend = await launch({ PI_CODEX_MODEL: "gpt-6.3-astra" });
 let browser: import("playwright-core").Browser;
 try {
-  const chapters: { id: string; title: string; figures?: { alt: string }[] }[] =
-    JSON.parse(readFileSync("guide.json", "utf8")).chapters;
+  const chapters: {
+    id: string;
+    title: string;
+    figures?: { alt: string; diagram?: boolean }[];
+  }[] = JSON.parse(readFileSync("guide.json", "utf8")).chapters;
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || "msedge",
   });
@@ -49,6 +52,8 @@ try {
   };
   const single = await save("保存单页", "pi-dsh-guide.html");
   assert.ok(single.equals(readFileSync("docs/index.html")));
+  const pdf = await save("架构图册 PDF", "architecture.pdf");
+  assert.ok(pdf.equals(readFileSync("docs/architecture.pdf")));
   const archive = await save("下载 ZIP", "guide.zip");
   assert.ok(archive.equals(readFileSync("docs/guide.zip")));
   const extracted = unzipSync(archive);
@@ -65,7 +70,7 @@ try {
     assert.ok(await plain.locator("#c-" + id + " article").isVisible(), id);
   await plain.close();
   console.log(
-    "HTML and ZIP downloads, archive contents and offline reading without JavaScript OK",
+    "HTML, PDF and ZIP downloads, archive contents and offline reading without JavaScript OK",
   );
   const offline = await context.newPage();
   await offline.route(/^https?:/, (route) => route.abort());
@@ -95,14 +100,23 @@ try {
         chapter.figures?.length ?? 0,
         chapter.id,
       );
-      for (const img of await images.all()) {
+      for (const [i, img] of (await images.all()).entries()) {
         await img.evaluate((el: HTMLImageElement) => el.decode());
         assert.ok(
           await img.evaluate(
             (el: HTMLImageElement) =>
               el.naturalWidth > 0 &&
               el.alt.length > 0 &&
-              el.src.startsWith("data:image/png;base64,"),
+              el.src.startsWith("data:image/"),
+          ),
+        );
+        const expected = chapter.figures[i];
+        assert.equal(await img.getAttribute("alt"), expected.alt);
+        assert.ok(
+          (await img.getAttribute("src")).startsWith(
+            expected.diagram
+              ? "data:image/svg+xml;base64,"
+              : "data:image/png;base64,",
           ),
         );
       }
@@ -144,14 +158,14 @@ try {
         390,
         chapter.id,
       );
-      if (chapter.figures?.length) {
+      for (const [index, fig] of (chapter.figures ?? []).entries()) {
         await doc
           .locator("#c-" + chapter.id + " .guide-shot button")
-          .first()
+          .nth(index)
           .click();
         const large = doc.locator("#zoom img");
         await large.waitFor();
-        assert.equal(await large.getAttribute("alt"), chapter.figures[0].alt);
+        assert.equal(await large.getAttribute("alt"), fig.alt);
         await large.click();
         assert.ok(await large.evaluate((el) => el.classList.contains("full")));
         await doc.keyboard.press("Escape");

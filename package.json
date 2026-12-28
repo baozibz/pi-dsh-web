@@ -18,6 +18,7 @@
     "start": "node --use-env-proxy --env-file-if-exists=.env server/main.ts",
     "verify-codex": "node --use-env-proxy --env-file-if-exists=.env test/real.ts --codex",
     "verify-docs": "node test/docs.ts",
+    "docs:pdf": "node scripts/guide-pdf.ts",
     "test": "node --test test/*.test.ts",
     "presmoke": "npm run build",
     "smoke": "node test/browser.ts",

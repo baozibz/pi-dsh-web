@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import assert from "node:assert/strict";
+import { diagrams, size, writeDiagrams } from "./guide-diagrams.ts";
 
 export type Figure = {
   heading: string;
@@ -8,6 +9,7 @@ export type Figure = {
   alt: string;
   caption: string;
   width: number;
+  diagram?: boolean;
 };
 type IllustratedChapter = {
   id: string;
@@ -71,6 +73,9 @@ export function illustrate(
     page,
     "离线 ZIP 中的网页与本地网页不一致",
   );
+  writeDiagrams(check);
+  const used = new Set<string>();
+  let screenshots = 0;
   const ready = page.includes('<dialog id="zoom"');
   const markdown = new Map<Figure, string>();
   for (const chapter of guide.chapters) {
@@ -88,10 +93,23 @@ export function illustrate(
       const heading = page.indexOf(anchor);
       assert.ok(heading >= 0, anchor);
       const pos = page.indexOf("</h3>", heading) + 5;
-      const path = "assets/guide/" + fig.image + ".png";
+      const path = fig.diagram
+        ? "assets/architecture/" + fig.image + ".svg"
+        : "assets/guide/" + fig.image + ".png";
+      if (fig.diagram) {
+        assert.ok(
+          Object.hasOwn(diagrams, fig.image) && !used.has(fig.image),
+          "未定义或重复使用的架构图 " + fig.image,
+        );
+        used.add(fig.image);
+      }
       const bytes = readFileSync(path);
-      assert.equal(bytes.toString("ascii", 1, 4), "PNG");
-      const number = "图 " + (markdown.size + 1);
+      if (!fig.diagram) assert.equal(bytes.toString("ascii", 1, 4), "PNG");
+      const mime = fig.diagram ? "svg+xml" : "png";
+      const number = fig.diagram
+        ? "架构图 " +
+          String(Object.keys(diagrams).indexOf(fig.image) + 1).padStart(2, "0")
+        : "图 " + ++screenshots;
       markdown.set(
         fig,
         "![" +
@@ -109,12 +127,14 @@ export function illustrate(
         'px" aria-label="放大' +
         number +
         '"><img width="' +
-        bytes.readUInt32BE(16) +
+        (fig.diagram ? size.width : bytes.readUInt32BE(16)) +
         '" height="' +
-        bytes.readUInt32BE(20) +
+        (fig.diagram ? size.height : bytes.readUInt32BE(20)) +
         '" alt="' +
         escape(fig.alt) +
-        '" src="data:image/png;base64,' +
+        '" src="data:image/' +
+        mime +
+        ";base64," +
         bytes.toString("base64") +
         '"></button><figcaption><strong>' +
         number +
@@ -124,11 +144,12 @@ export function illustrate(
       if (check || ready) {
         assert.ok(
           page.startsWith(html, pos),
-          "截图不同步，请运行 npm run docs:build，检查 " + fig.image,
+          "配图不同步，请运行 npm run docs:build，检查 " + fig.image,
         );
       } else page = page.slice(0, pos) + html + page.slice(pos);
     }
   }
+  assert.equal(used.size, Object.keys(diagrams).length, "手册未收录全部架构图");
   if (markdown.size && !ready) {
     assert.ok(
       !check && page.includes("<script>") && page.includes("</style>"),

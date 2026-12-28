@@ -13,5 +13,6 @@ web/app.js
 !test/**
 !docs/
 !docs/index.html
+!docs/architecture.pdf
 !docs/guide.zip
 !docs/README.md

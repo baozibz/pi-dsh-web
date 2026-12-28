@@ -97,6 +97,7 @@ export function checkLinks(blob: string, markdown: string) {
     "docs/README.md",
     "CORE-AUDIT.md",
     "FEATURES.md",
+    "ARCHITECTURE.md",
   ].reduce((n, f) => n + checkMarkdown(f, read(f)), 0);
   console.log(
     index.references.length +

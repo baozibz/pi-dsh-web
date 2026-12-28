@@ -41,7 +41,11 @@ test("docs require login, preserve article content and have a plain text fallbac
   t.after(app.close);
   const headers = { authorization: "Bearer " + app.token };
   assert.equal((await fetch(app.url + "/docs")).status, 401);
-  for (const path of ["/docs/download.html", "/docs/guide.zip"]) {
+  for (const path of [
+    "/docs/download.html",
+    "/docs/guide.zip",
+    "/docs/architecture.pdf",
+  ]) {
     const loggedOut = await fetch(app.url + path);
     assert.equal(loggedOut.status, 401);
     assert.equal(loggedOut.headers.get("content-disposition"), null);
@@ -64,6 +68,16 @@ test("docs require login, preserve article content and have a plain text fallbac
   const md = await (
     await fetch(app.url + "/docs/README.md", { headers })
   ).text();
+  const pdf = await fetch(app.url + "/docs/architecture.pdf", { headers });
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get("content-type"), "application/pdf");
+  assert.equal(
+    pdf.headers.get("content-disposition"),
+    'attachment; filename="architecture.pdf"',
+  );
+  const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+  assert.equal(pdfBytes.toString("ascii", 0, 5), "%PDF-");
+  assert.ok(pdfBytes.equals(readFileSync("docs/architecture.pdf")));
   const zip = await fetch(app.url + "/docs/guide.zip", { headers });
   assert.equal(zip.status, 200);
   assert.equal(

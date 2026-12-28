@@ -10,6 +10,7 @@ const pages = new Map([
   ["/docs/download.html", "index.html"],
   ["/docs/README.md", "README.md"],
   ["/docs/guide.zip", "guide.zip"],
+  ["/docs/architecture.pdf", "architecture.pdf"],
 ]);
 export function serveDocs(
   path: string,
@@ -33,10 +34,15 @@ export function serveDocs(
     return;
   }
   const data = readFileSync(join(base, "docs", file));
-  if (file === "guide.zip" || path === "/docs/download.html") {
-    const archive = file === "guide.zip";
-    if (archive) res.setHeader("Content-Type", "application/zip");
-    const name = archive ? "guide.zip" : "pi-dsh-guide.html";
+  if (
+    file === "guide.zip" ||
+    file === "architecture.pdf" ||
+    path === "/docs/download.html"
+  ) {
+    if (file === "guide.zip") res.setHeader("Content-Type", "application/zip");
+    if (file === "architecture.pdf")
+      res.setHeader("Content-Type", "application/pdf");
+    const name = file === "index.html" ? "pi-dsh-guide.html" : file;
     res.setHeader("Content-Disposition", 'attachment; filename="' + name + '"');
     res.setHeader("Content-Length", data.length);
     res.end(data);
@@ -57,7 +63,7 @@ export function serveDocs(
     .replace("<script>", '<script nonce="' + nonce + '">')
     .replace(
       '<a href="#contents">浏览目录</a>',
-      '<a href="#contents">浏览目录</a><a href="/docs/download.html" download>保存单页</a><a href="/docs/guide.zip" download>下载 ZIP</a>',
+      '<a href="#contents">浏览目录</a><a href="/docs/download.html" download>保存单页</a><a href="/docs/architecture.pdf" download>架构图册 PDF</a><a href="/docs/guide.zip" download>下载 ZIP</a>',
     )
     .replace(
       "<body>",
