@@ -1,13 +1,13 @@
 {
   "project": "Pi DSH Web",
   "title": "从读一行文件到跑一项后台任务",
-  "version": "0.1.0 · 65143e6",
+  "version": "0.1.0 · 7e7807d",
   "repository": "https://github.com/baozibz/pi-dsh-web",
-  "revision": "65143e6326fb5bdc325cfc2d6f27982462afedcc",
-  "blob": "https://github.com/baozibz/pi-dsh-web/blob/65143e6326fb5bdc325cfc2d6f27982462afedcc",
+  "revision": "7e7807d37ca20b07c98cc38d614bb6e59fa33d56",
+  "blob": "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56",
   "intro": "在文件里写一个只有你知道的编号，让 Pi 读出来。接着批准一次修改、撤销它，再让后台命令核对结果。沿途可以看到每一步传了什么、写在哪里，以及出错后该查哪条记录。",
   "audience": "第一次使用工作台，先跟着「读出第一个编号」做一遍。想排查故障，按屏幕上的症状查表。准备改代码，从组件图进入感兴趣的模块。",
-  "scope": "本书对应 Pi DSH Web 的 65143e6，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。",
+  "scope": "本书对应 Pi DSH Web 的 7e7807d，功能对照采用 DeepSeek Harness 的 e018ed8。截图来自 Windows 上的临时工作区。图中的 demo 是本机测试服务，用预设回复驱动 Pi，实际调用文件工具和系统进程。Docker、外部搜索服务和第三方扩展需要各自验证。 六张架构图依据代码和部署模板绘制，图上的箭头表示控制或数据流向。",
   "picks": [
     [
       "读出第一个编号",
@@ -15,9 +15,9 @@
       "start"
     ],
     [
-      "看懂一次写入",
-      "顺着审批卡找到写盘和撤销的条件。",
-      "files"
+      "从架构图追一次请求",
+      "找到模型、插件、浏览器和数据库分别负责的步骤。",
+      "map"
     ],
     [
       "排查后台任务",
@@ -421,6 +421,101 @@
         },
         {
           "warn": "tsconfig 开启 strict 和 noImplicitAny，单独关闭了 strictNullChecks 与 useUnknownInCatchVariables。对象在 API 边界仍需要运行时校验。"
+        },
+        {
+          "h3": "从哪张图开始追一次请求？"
+        },
+        "以标准模式为例，浏览器用 HTTP 提交问题。服务端依据会话组装历史、模型和工具，Pi 负责把工具请求交给执行器，再把结果交回模型。消息结束后 Engine 写入 SQLite，并把完成的消息推给页面。交互终端的按键走单独的 WebSocket 连接。",
+        {
+          "source": [
+            "server/engine.ts",
+            913,
+            924,
+            "const agent = createAgent(model"
+          ]
+        },
+        {
+          "source": [
+            "server/process.ts",
+            138,
+            151,
+            "url.pathname === \"/terminal\""
+          ]
+        },
+        {
+          "table": [
+            [
+              "如果你在查",
+              "沿图追到哪里",
+              "下一步证据"
+            ],
+            [
+              "页面已打开，消息没有回复",
+              "网页到服务，再到模型",
+              "检查登录状态和模型配置。重连后先读会话历史，避免重复发送。"
+            ],
+            [
+              "点了允许，插件还没返回",
+              "模型到本轮工具表，再到 Worker",
+              "核对批准的是哪条请求，期间是否重载。第 7 章展示完整时序。"
+            ],
+            [
+              "任务已经结束，模型还没取到输出",
+              "执行位置和所属会话",
+              "查任务归属、退出码和已读位置。第 12 章展示三条结果路径。"
+            ],
+            [
+              "重启后文件还在，历史却没有了",
+              "SQLite 和工作区文件",
+              "确认连接了正确的数据目录。第 16 章对照两个卷。"
+            ]
+          ]
+        },
+        {
+          "links": [
+            [
+              "02 调用时序",
+              "#engine"
+            ],
+            [
+              "03 插件生命周期",
+              "#extensions"
+            ],
+            [
+              "04 后台进程",
+              "#terminal"
+            ],
+            [
+              "05 调度与委派",
+              "#automation"
+            ],
+            [
+              "06 部署与存储",
+              "#deploy"
+            ]
+          ]
+        },
+        {
+          "links": [
+            [
+              "完整架构图解",
+              "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56/ARCHITECTURE.md"
+            ],
+            [
+              "六页 PDF 图册",
+              "https://github.com/baozibz/pi-dsh-web/blob/7e7807d37ca20b07c98cc38d614bb6e59fa33d56/docs/architecture.pdf"
+            ]
+          ]
+        }
+      ],
+      "figures": [
+        {
+          "heading": "从哪张图开始追一次请求？",
+          "image": "overview",
+          "diagram": true,
+          "alt": "浏览器、Node 服务、Pi 引擎、模型、SQLite、工具执行位置和终端之间的数据通路",
+          "caption": "沿左侧蓝色箭头看网页请求与事件。沿中间绿色箭头找引擎和模型。左下的终端有独立连接，命令回显不会自动变成模型的工具结果。",
+          "width": 960
         }
       ]
     },
@@ -1391,6 +1486,103 @@
             131,
             "api: \"openai-completions\""
           ]
+        },
+        {
+          "h3": "换成需要审批的插件，执行顺序有什么不同？"
+        },
+        "在普通主会话中启用文本统计，选择标准模式。在输入框选择 /textstats.count 补全，把 Pi 统计加到草稿尾部再发送。以下只追踪空闲会话、模型确实请求工具的情况。HTTP 返回 accepted 表示请求已受理。内容增量、完整消息和整轮完成分别由事件传回。",
+        {
+          "source": [
+            "server/main.ts",
+            329,
+            340,
+            "if (engine.active.has(id)) return engine.run"
+          ]
+        },
+        "模型提出工具请求后，Engine.ask 把审批保存在内存。approval 事件只通知哪个会话发生变化。网页重新读取状态，从待审批列表取出工具名、参数和审批 ID。点击允许时，/api/answer 使用审批 ID 找到等待中的回调。服务端再次检查实例和适用条件，才向 Worker 发送调用。",
+        {
+          "source": [
+            "web/app.ts",
+            834,
+            846,
+            "const req = state.approvals.find"
+          ]
+        },
+        {
+          "source": [
+            "server/extensions.ts",
+            229,
+            243,
+            "await engine.ask("
+          ]
+        },
+        {
+          "table": [
+            [
+              "你所见的标记",
+              "由谁使用",
+              "能据此查到什么"
+            ],
+            [
+              "sid",
+              "网页和 Engine",
+              "哪条会话应刷新，不能直接拿来批准工具"
+            ],
+            [
+              "approval.id",
+              "待审批表",
+              "一次授权。拒绝、取消或超过 5 分钟会结束这次等待"
+            ],
+            [
+              "toolCallId",
+              "Pi 消息和工具回执",
+              "模型请求与结果怎样配对"
+            ],
+            [
+              "call",
+              "插件 Worker 与运行时",
+              "从等待表中找到本次调用，返回结果或错误"
+            ]
+          ]
+        },
+        "模型可能在工具失败后仍然给出一段解释。要证明工具运行过，先展开对应的工具消息，核对错误标记和实际返回值，再看最终回复。message 记录单条消息，finished 才表示本轮结束。",
+        {
+          "source": [
+            "server/engine.ts",
+            957,
+            963,
+            "this.db.append(id, record)"
+          ]
+        },
+        {
+          "source": [
+            "web/app.ts",
+            1336,
+            1348,
+            "if (ev === \"finished\")"
+          ]
+        },
+        {
+          "links": [
+            [
+              "启用文本统计并核对返回值",
+              "#extensions"
+            ],
+            [
+              "排查读到旧值的原因",
+              "#checks"
+            ]
+          ]
+        }
+      ],
+      "figures": [
+        {
+          "heading": "换成需要审批的插件，执行顺序有什么不同？",
+          "image": "sequence",
+          "diagram": true,
+          "alt": "浏览器发送请求，Pi 将工具表发送给模型，用户批准后 Worker 执行文本统计，工具回执再交给模型",
+          "caption": "示例使用第 14 章的文本统计插件。实线是请求，横向虚线是回传。读到第 ③ 步时先看审批卡，只有通过第二次实例校验才会发生第 ④ 步。",
+          "width": 960
         }
       ]
     },
@@ -2821,6 +3013,24 @@
         {
           "h3": "为什么看过页面后，模型还能读到输出？"
         },
+        "假设命令需要 45 秒，前台等待设为 10 秒，当前模式允许转后台。约第 10 秒收到 promoted 和 job_id，此时再次发起命令可能造成重复写入。到第 20 秒打开面板查看，不会消耗模型的输出。第 45 秒进程退出后，能否自动唤醒模型还要检查会话状态。",
+        {
+          "source": [
+            "server/jobs.ts",
+            347,
+            363,
+            "if (result === \"timeout\" && active(job))"
+          ]
+        },
+        "只有符合条件且未被消费的通知才可能触发下一轮。主会话正在执行时，系统等当前轮收尾再尝试。模型后台任务自然失败时也可以通知，手动命令和被终止的命令不会产生这种唤醒。连续自动唤醒最多三轮。",
+        {
+          "source": [
+            "server/engine.ts",
+            110,
+            127,
+            "const notices = this.jobs.takeNotices"
+          ]
+        },
         "服务以工作区和会话共同确定任务归属。页面通过 jobs 接口读取当前输出快照。只有模型启动的后台命令对同会话的 job_list、job_output、job_kill 可见。job_list 查看状态，job_output 才移动模型的读取位置。正在前台运行的命令不会出现在列表中。",
         {
           "source": [
@@ -2955,6 +3165,14 @@
           "alt": "后台任务列表，一条命令读出 PI-7284 并等待，另一条以退出码 7 失败",
           "caption": "① 运行命令。② 停止仍在运行的命令。下面的退出码 7 是例子故意产生的，便于对照两种状态。",
           "width": 440
+        },
+        {
+          "heading": "为什么看过页面后，模型还能读到输出？",
+          "image": "jobs",
+          "diagram": true,
+          "alt": "模型命令立即返回或转到后台，面板查看、job_output 增量读取、退出通知分别处理",
+          "caption": "以模型发起的命令为例。拿到 job_id 后继续查询同一进程。蓝色分支只查看快照，紫色分支会推进读取位置，绿色虚线表示有条件的通知。",
+          "width": 960
         }
       ]
     },
@@ -3221,6 +3439,39 @@
             298,
             "task.error = e.message"
           ]
+        },
+        {
+          "h3": "定时投递和委派子会话是同一件事吗？"
+        },
+        "如果计划是「每周核对编号」，可以让计划把问题投到既有主会话。只有当这轮模型实际调用委派工具时，才会产生新的直属子会话。计划回执记录目标会话这一轮的结果，子会话的报告可能更晚到达。",
+        "排查遗漏先看计划的目标和回执，再看子会话名和独立历史，最后查主会话是否已通过 wait_agent 取走报告。若主会话结束时子会话还在运行，等待报告的处理路径与定时器分开。",
+        {
+          "source": [
+            "server/agents.ts",
+            114,
+            129,
+            "private dispatch("
+          ]
+        },
+        {
+          "source": [
+            "server/engine.ts",
+            816,
+            821,
+            "if ((scheduled || jobWake)"
+          ]
+        },
+        {
+          "links": [
+            [
+              "子会话与团队任务板",
+              "#team"
+            ],
+            [
+              "后台命令退出通知",
+              "#terminal"
+            ]
+          ]
         }
       ],
       "figures": [
@@ -3237,6 +3488,14 @@
           "alt": "同一自动化任务有两条已完成的执行记录，每条都有打开按钮",
           "caption": "两条记录可以指向同一段会话。这里两次都在同一分钟手动触发，点「打开」可以对照对话。",
           "width": 535
+        },
+        {
+          "heading": "定时投递和委派子会话是同一件事吗？",
+          "image": "delegation",
+          "diagram": true,
+          "alt": "自动化由计时器选择目标并记录回执，异步委派由主会话启动子会话并回收报告，团队卡片独立保存",
+          "caption": "左列按计划投递，右列按会话关系委派。两列都能进入 Engine.run。下面的共享任务板记录分工，给卡片换负责人不会启动子会话。",
+          "width": 960
         }
       ]
     },
@@ -3511,6 +3770,15 @@
         },
         {
           "h3": "重新扫描、重载和停用分别改变什么？"
+        },
+        "比如你把副本从标准模式改成仅允许批量工具模式，同时写错了入口代码。重新扫描后，卡片会提示磁盘变更。重载失败时标准模式的旧指令仍在，批量工具模式不会提前接管。修复后再次扫描、重载，新一轮才按新模式提供工具。这个例子说明为什么要分别看运行状态、版本提示和生效模式。",
+        {
+          "source": [
+            "test/extensions.test.ts",
+            116,
+            134,
+            "const originalProfiles ="
+          ]
         },
         {
           "table": [
@@ -3796,6 +4064,14 @@
           "alt": "运行时插件页显示文本统计已启用，侧栏为统计字数，下方列出命令与后台任务、定时任务等可配置工具组",
           "caption": "示例把 label 改成了「统计字数」，并取消批量工具模式。左侧是网页入口，蓝色标签分别是 Pi 工具名和网页指令。右侧可以配置、重载或停用。",
           "width": 920
+        },
+        {
+          "heading": "重新扫描、重载和停用分别改变什么？",
+          "image": "reload",
+          "diagram": true,
+          "alt": "扫描读取清单，确认后启动候选 Worker，保存成功才替换实例，启动或保存失败保留旧版",
+          "caption": "从左上角出发，第二行向左读。重载期间旧实例仍能服务。沿红色虚线看失败分支，启动失败不会使新配置在旧实例上生效。",
+          "width": 960
         }
       ]
     },
@@ -4208,6 +4484,37 @@
             34,
             "docker compose up"
           ]
+        },
+        {
+          "h3": "迁移时需要保留哪两份数据？"
+        },
+        "在本机默认配置中，两个卷对应 .data 和 .workspace 两个目录。只迁移 .workspace 能找到项目文件，却不会恢复会话消息、工具回执或计划配置。只迁移 .data 则可能看到旧对话，却找不到当时读取的 note.txt。迁移前停服或做一致性快照，另行保存启动与模型连接配置。",
+        "重新启动服务后，旧的运行中会话标为 interrupted，调度记录会清掉运行标记并记下中断。先检查文件、回执和外部动作，再决定是否重新执行。旧设备登录、待审批请求和后台进程控制信息不会从数据库恢复。",
+        {
+          "source": [
+            "server/engine.ts",
+            97,
+            105,
+            "if (s.status === \"running\")"
+          ]
+        },
+        {
+          "source": [
+            "server/devices.ts",
+            12,
+            19,
+            "private sessions = new Map"
+          ]
+        }
+      ],
+      "figures": [
+        {
+          "heading": "迁移时需要保留哪两份数据？",
+          "image": "storage",
+          "diagram": true,
+          "alt": "浏览器连接 Compose 模板中的单个 Pi 服务，进程状态与 pi-data 和 pi-workspace 两个持久卷分开",
+          "caption": "这是部署模板示意图。虚线内是服务进程的运行状态。左下卷保存数据库和本地插件文件，右下卷保存项目。图中未包含外部模型账号的迁移。",
+          "width": 960
         }
       ]
     },
@@ -4233,6 +4540,11 @@
               "已经克隆了仓库",
               "用 Edge、Chrome 或其他现代浏览器打开 docs/index.html",
               "带前言和目录的交互手册。打开本地文件无需登录。"
+            ],
+            [
+              "只想看架构",
+              "在工作台文档首页选「架构图册 PDF」，或直接打开 docs/architecture.pdf",
+              "六页矢量图。手册的第 2、7、14、12、13、16 章分别有对应原图和解释。"
             ],
             [
               "已启动工作台",
@@ -4289,32 +4601,32 @@
             "$work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))\n$zip = Join-Path $work.FullName \"guide.zip\"\ncurl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip -o $zip\nif ($LASTEXITCODE -ne 0) { throw \"下载失败，请先检查网络\" }\ntar.exe -tf $zip\nif ($LASTEXITCODE -ne 0) { throw \"下载的文件无法识别为压缩包\" }\nExpand-Archive -LiteralPath $zip -DestinationPath (Join-Path $work.FullName \"book\")\nStart-Process -FilePath (Join-Path $work.FullName \"book\\index.html\")"
           ]
         },
-        "已登录工作台时，保存单页和下载压缩包分别请求 /docs/download.html 与 /docs/guide.zip。服务用 Content-Disposition 指定附件文件名，直接发送生成好的文件。未登录时返回 401 和登录入口，避免把提示页当作下载文件。若刚更新源码却没有看到按钮，请重新启动服务并刷新文档首页。",
+        "登录后，文档首页的三个下载按钮会请求 /docs/download.html、/docs/architecture.pdf 和 /docs/guide.zip。服务端指定附件名称并发送磁盘上的文件。未登录时返回 401 和登录入口。若更新后看不到新按钮，请重新启动服务并刷新文档首页。",
         {
           "source": [
             "server/docs.ts",
             36,
-            46,
-            "if (file === \"guide.zip\""
+            50,
+            "const data = readFileSync(join(base, \"docs\""
           ]
         },
         {
           "source": [
             "test/docs.ts",
-            41,
-            69,
+            44,
+            60,
             "const save = async"
           ]
         },
         {
           "h3": "怎样读图和查源码"
         },
-        "在工作台或离线 HTML 里点截图，可在对话框里放大。再次点图切换原始像素大小，按 Esc 关闭。关系图的节点可以跳章。权限、团队任务认领、等待和调度示例用下拉菜单切换条件，所有选择都只在本地改变说明文字。",
+        "在工作台或离线 HTML 里点架构图或截图，可在对话框里放大。再次点图切换原始像素大小，按 Esc 关闭。关系图的节点可以跳章。权限、团队任务认领、等待和调度示例用下拉菜单切换条件，所有选择都只在本地改变说明文字。",
         "搜索 `job_output` 可以找到增量读取和验证步骤。搜索 `applyChange` 可以找到旧值比较和撤销。点源码定位会打开固定提交的 GitHub 行号。离线时可先看文件路径和检索短词，项目源码链接需要联网，公开仓库无需登录。",
         {
           "h3": "如何避免后续只更新其中一种格式"
         },
-        "`guide.json` 保存章节、演示条件、图片说明和定位信息。repo-guide 负责导读、搜索、章节跳转、关系图和离线索引。项目脚本再把 PNG 嵌入单页，更新 ZIP，并给 GitHub 输出含相对图片链接、Mermaid 图和静态对照表的 Markdown。",
+        "`guide.json` 保存章节、演示条件、图片说明和定位信息。repo-guide 负责导读、搜索、章节跳转、关系图和离线索引。项目脚本再把 PNG 截图和 SVG 架构图嵌入单页，更新 ZIP，并给 GitHub 输出含相对图片链接、Mermaid 图和静态对照表的 Markdown。",
         {
           "source": [
             "scripts/guide-build.ts",
@@ -4326,9 +4638,9 @@
         {
           "source": [
             "scripts/guide-figures.ts",
-            92,
-            110,
-            "const bytes = readFileSync(path)"
+            96,
+            111,
+            "const path = fig.diagram"
           ]
         },
         "只改文字时，用现有截图即可。若界面操作有变化，先运行 `npm run docs:screens`，检查 `assets/guide` 中的目标控件、标号和演示数据，再构建。图片插入位置取自章节的 figures 数组。修改小节标题时也要同步修改其中的 heading。",
@@ -4354,12 +4666,12 @@
             "npm run docs:build\nnpm run docs:check\nnpm run verify-docs\nnpm test"
           ]
         },
-        "浏览器测试从工作台菜单进入手册，实际点击两个下载按钮。测试比较下载内容与磁盘文件，读取压缩包里的网页，禁用网络后逐章验证正文、截图、搜索、跳转和窄屏布局。另一次关闭 JavaScript 检查单页的 18 章正文是否仍可见。服务测试还覆盖了未登录请求、未知路径和下载响应头。",
+        "浏览器测试从工作台菜单进入手册，实际点击三个下载按钮。测试比较下载内容与磁盘文件，读取压缩包里的网页，禁用网络后逐章验证正文、架构图、截图、搜索、跳转和窄屏布局。另一次关闭 JavaScript 检查单页的 18 章正文是否仍可见。服务测试还覆盖了未登录请求、未知路径和下载响应头。",
         {
           "source": [
             "test/docs.ts",
-            73,
-            91,
+            78,
+            93,
             "for (const doc of [online, offline])"
           ]
         },
@@ -4375,8 +4687,8 @@
         {
           "source": [
             "test/docs.ts",
-            92,
-            108,
+            97,
+            125,
             "const images = doc.locator"
           ]
         },
@@ -4385,8 +4697,35 @@
           "source": [
             "scripts/guide-check.ts",
             56,
-            95,
+            70,
             "export function checkLinks"
+          ]
+        },
+        {
+          "h3": "怎么同步架构图和 PDF？"
+        },
+        "六张图的节点、文字和箭头集中在 scripts/guide-diagrams.ts。图册和网页使用同一份 SVG 内容。章内图注和位置在 guide.json 的 figures 数组里，以 diagram 标记区分架构图和操作截图。手册构建会重新生成 SVG，PDF 另用浏览器打印，修改图后要一起更新。",
+        {
+          "code": [
+            "PowerShell · 修改架构图后依次执行",
+            "npm run docs:pdf\nnpm run docs:build\nnpm run verify-docs"
+          ]
+        },
+        "生成 PDF 需要本机安装 Edge 或用 BROWSER_CHANNEL 指定兼容浏览器。脚本会检查文字边界，导出后还要放大看箭头和中文是否清晰。",
+        {
+          "source": [
+            "scripts/guide-diagrams.ts",
+            805,
+            814,
+            "export const diagrams ="
+          ]
+        },
+        {
+          "source": [
+            "scripts/guide-pdf.ts",
+            66,
+            72,
+            "await page.pdf("
           ]
         }
       ]

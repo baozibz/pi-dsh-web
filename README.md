@@ -4,7 +4,7 @@
 
 以 [DeepSeek Harness Web 源码版本 e018ed8](https://github.com/deepseek-ai/deepseek-harness/tree/e018ed8b99eca2bef24dcd5299146e4e9ab002c4) 为功能对照。当前是独立实现，仍有功能差异，见下文。
 
-**[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [离线阅读与下载排查](docs/README.md#docs) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
+**[架构图解](ARCHITECTURE.md)** · [六页图册 PDF](docs/architecture.pdf) · **[中文图解手册](docs/README.md)** · [逐项功能对照](FEATURES.md) · [离线阅读与下载排查](docs/README.md#docs) · [导读源文件](guide.json) · [浏览器自测](test/browser.ts)
 
 **只想看文档？** 直接打开[图解手册](docs/README.md)，无需下载文件或启动服务。提示「未知文件格式（guide.zip）」时，页面可能正在尝试预览压缩包。可改用下方的[单页阅读](#选择阅读方式)。
 
@@ -73,6 +73,14 @@ curl.exe -fsS http://127.0.0.1:8787/healthz
 - 要访问现有项目，将 [compose.yaml](compose.yaml) 中的 `pi-workspace:/workspace` 替换为专用目录的绑定挂载，并确认容器内 UID 1000 有相应权限。
 - [Dockerfile](Dockerfile) 也可通过 `docker build -t pi-dsh-web:local .` 打包。[验证模板](ci/verify.yml) 包含镜像构建、鉴权、重启和持久化检查。模板没有启用，本次环境没有 Docker 引擎，未实测容器构建。
 
+## 架构总览
+
+浏览器提交消息，Node 服务验证身份并组装本轮工具。Pi 把模型请求交给工具执行器，再将结果送回模型。网页通过 SSE 接收回复。交互终端另走 WebSocket。
+
+![浏览器、Node 服务、Pi 引擎、模型端点、工具与 SQLite 的连接](assets/architecture/overview.svg)
+
+从[一次调用的时序](ARCHITECTURE.md#sequence)继续，或直接看[插件重载](ARCHITECTURE.md#reload)、[后台进程](ARCHITECTURE.md#jobs)、[自动化和委派](ARCHITECTURE.md#delegation)、[部署和存储](ARCHITECTURE.md#storage)。工作台「更多 → 使用文档」首页可下载六页 PDF。
+
 ## 功能范围
 
 [核心功能核查](CORE-AUDIT.md)逐项列出上游源码、Pi 实现、实测证据和剩余差异。当前仍未完全复刻 DSH Web。
@@ -114,7 +122,7 @@ npm run plugin:new -- my-count
 
 ## 中文图解手册
 
-用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 11 张工作台截图，带标号的图片可对照下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
+用一个文件走完「读取 → 审批 → 写入 → 撤销 → 后台核对」。手册包含 6 张架构图和 11 张工作台截图，带标号的图片可对照下方操作。截图中的 `demo` 是隔离的本机测试服务，文件和命令由 Pi 实际执行。
 
 | 想解决的问题 | 从这里开始 |
 | --- | --- |
@@ -131,10 +139,11 @@ npm run plugin:new -- my-count
 | --- | --- |
 | GitHub 和本地编辑器 | [完整中文手册](docs/README.md)，可直接阅读，无需运行脚本 |
 | 运行中的工作台 | 登录后点「更多 → 使用文档」，默认地址为 [本机导读](http://127.0.0.1:8787/docs/) |
+| 架构图册 | [直接读图解](ARCHITECTURE.md)，或打开 [PDF](docs/architecture.pdf) 放大打印，每页一张图 |
 | 离线单页 | 已克隆项目时，双击 `docs/index.html`。工作台的文档首页也可点「保存单页」，用浏览器打开下载的 `pi-dsh-guide.html` |
 | 完整离线包 | [下载 ZIP 原文件](https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/guide.zip)，先解压，再打开 `index.html`。另外两个 JSON 文件供程序读取 |
 
-单页包含全部正文和截图。没有安装工作台时，也可以在 PowerShell 中用下面的命令把单页保存到当前目录。GitHub 源码链接需要联网，公开仓库无需登录。
+单页包含全部正文、架构图和截图。没有安装工作台时，也可以在 PowerShell 中用下面的命令把单页保存到当前目录。GitHub 源码链接需要联网，公开仓库无需登录。
 
 ```powershell
 curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/index.html -o pi-dsh-guide.html
@@ -142,11 +151,11 @@ curl.exe -fL https://raw.githubusercontent.com/baozibz/pi-dsh-web/main/docs/inde
 
 如果下载的是网页而非 ZIP，请勿直接改扩展名。见[如何判断下载内容](docs/README.md#docs)。
 
-手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 197 处源码定位，对应 [65143e6](https://github.com/baozibz/pi-dsh-web/commit/65143e6326fb5bdc325cfc2d6f27982462afedcc)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
+手册使用 [repo-guide](https://github.com/baozibz/repo-guide) 生成，包含 18 章和 213 处源码定位，对应 [7e7807d](https://github.com/baozibz/pi-dsh-web/commit/7e7807d37ca20b07c98cc38d614bb6e59fa33d56)。HTML 版可以点图放大，沿关系图跳章，切换权限、前置进度、任务版本、超时和投递条件。Markdown 版用表格列出各组合。另见 [DSH Web 配置逐项对照](FEATURES.md) 和 [核心行为核查](CORE-AUDIT.md)。
 
 ### 更新手册
 
-修改根目录的 `guide.json`，同步章节内容、引用、版本和图片说明。界面有改动时，先运行 `npm run docs:screens`，检查 `assets/guide`。这一步会重拍图片。仅改文字时无需运行。
+修改根目录的 `guide.json`，同步章节内容、引用、版本和图片说明。界面有改动时，先运行 `npm run docs:screens`，检查 `assets/guide`。这一步会重拍图片。修改[架构图源文件](scripts/guide-diagrams.ts)后，先用 `npm run docs:pdf` 更新图册。只改文字时无需重拍或重新打印。
 
 使用 Node.js 24.9 或更高的兼容版本并运行 `npm ci` 后，可直接执行 `npm run docs:check` 检查现成文件。更新网页和压缩包还需要 Python 3.9 或更高版本以及 repo-guide。在项目根目录执行以下命令。脚本默认从 `~/.codex/skills/repo-guide/scripts/build.py` 加载生成器。不同安装路径可用 `REPO_GUIDE_BUILDER` 指定。
 

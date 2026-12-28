@@ -58,6 +58,8 @@
 - [本机夹具](test/app.test.ts)验证审批、拒绝、撤回和模式过滤。[生命周期测试](test/extensions.test.ts)覆盖初始化、热重载、退出、重启和损坏清单。[浏览器测试](test/extensions-browser.ts)核对按钮和指令。[真实 Codex 测试](test/real-extension.ts)验证工具调用、准确统计和随机值回传。
 - 尚未提供 Cordis 包兼容、在线安装任意 npm 包和任意浏览器代码注入。前端只接收声明式按钮与草稿指令。
 
+[架构图解](ARCHITECTURE.md)和[六页图册](docs/architecture.pdf)进一步标出了工具请求、审批、取消、插件实例替换以及后台任务的读取与通知路径。
+
 ## 其他明确缺口
 
 以下项目按源码与工具注册情况判断。表中的测试只覆盖列出的操作。
